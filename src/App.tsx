@@ -638,9 +638,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-black text-neutral-100">
-      <div className="flex-1 flex flex-col max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8 space-y-5">
+      <div className="flex-1 flex flex-col max-w-[1520px] w-full mx-auto p-3 sm:p-5 lg:px-8 lg:py-5 space-y-4">
         {/* Top Header */}
-        <header className="bg-neutral-950 border border-yellow-400/40 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
+        <header className="bg-neutral-950 border border-yellow-400/40 rounded-3xl p-4 sm:px-6 sm:py-4 shadow-2xl flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-4">
             <img
               src="./assets/aistudio/images_8270e23a.jpg"

@@ -442,13 +442,13 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-sm">{color.dot}</span>
                     <h3
-                      className={`text-xs sm:text-sm font-black ${color.headerText} truncate uppercase tracking-wide`}
+                      className={`text-sm sm:text-base font-black ${color.headerText} truncate uppercase tracking-wide`}
                     >
                       {group.name}
                     </h3>
                   </div>
                   <span
-                    className={`text-[10px] font-black ${color.badgeBg} text-black px-2 py-0.5 rounded-full shrink-0 font-mono`}
+                    className={`text-xs font-black ${color.badgeBg} text-black px-2 py-0.5 rounded-full shrink-0 font-mono tabular-nums`}
                   >
                     {resolvedStudents.length}
                   </span>
@@ -456,7 +456,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
 
                 <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto p-1">
                   {resolvedStudents.length === 0 ? (
-                    <div className="text-[11px] text-neutral-500 italic text-center py-6">
+                    <div className="text-xs text-neutral-500 italic text-center py-6">
                       Drag students here
                     </div>
                   ) : (
@@ -468,16 +468,18 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                           key={`${student.id}_${sIdx}`}
                           draggable
                           onDragStart={() => setDragInfo({ groupIdx, studentIdx: sIdx })}
-                          className={`p-1.5 sm:p-2 bg-black rounded-xl border border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item ${
+                          className={`px-3 py-2 bg-black rounded-xl border border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item ${
                             isWinner ? 'spotlight-winner animate-tigerGlow' : ''
                           } ${isSpinHighlight ? 'ring-2 ring-yellow-300 bg-yellow-400 text-black' : ''}`}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className={`w-2 h-2 rounded-full ${color.badgeBg} shrink-0`} />
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-2.5 h-2.5 rounded-full ${color.badgeBg} shrink-0`} />
                             <span
                               className={`${
-                                resolvedStudents.length > 8 ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'
-                              } font-extrabold truncate`}
+                                resolvedStudents.length > 8
+                                  ? 'text-sm sm:text-base'
+                                  : 'text-base sm:text-lg lg:text-xl'
+                              } font-black text-white truncate`}
                             >
                               {student.name}
                             </span>
@@ -486,7 +488,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                             type="button"
                             onClick={() => handleRemoveStudent(groupIdx, sIdx)}
                             title="Remove"
-                            className="opacity-0 group-hover/item:opacity-100 text-neutral-400 hover:text-rose-400 p-0.5 rounded transition-opacity"
+                            className="opacity-0 group-hover/item:opacity-100 text-neutral-400 hover:text-rose-400 p-0.5 rounded transition-opacity shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>

@@ -67,7 +67,7 @@ export const LiveRestroomBanner: React.FC<LiveRestroomBannerProps> = ({
           🚻
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1.5 text-xs">
+          <div className="flex items-center gap-2 mb-2 text-sm">
             <span className="font-black text-yellow-300 tracking-wide">
               Currently Out to Restroom
             </span>
@@ -78,20 +78,20 @@ export const LiveRestroomBanner: React.FC<LiveRestroomBannerProps> = ({
               {outStudents.length} Student{outStudents.length === 1 ? '' : 's'}
             </span>
           </div>
-          <div className="text-sm font-extrabold text-white flex flex-wrap gap-2.5">
+          <div className="text-sm sm:text-base font-extrabold text-white flex flex-wrap gap-2.5">
             {outStudents.map((s) => {
               const elapsedMs = s.outAtMs ? Math.max(0, nowMs - s.outAtMs) : 0;
               const isOverFiveMin = elapsedMs >= 5 * 60 * 1000;
               return (
                 <div
                   key={s.id}
-                  className={`inline-flex items-center gap-2.5 bg-black border rounded-xl px-3 py-1.5 text-xs ${
+                  className={`inline-flex items-center gap-3 bg-black border rounded-xl px-3.5 py-2 text-sm ${
                     isOverFiveMin ? 'border-rose-400/80' : 'border-yellow-400/50'
                   }`}
                 >
                   <span className="font-black text-white">{s.name}</span>
                   <span
-                    className={`font-mono font-black px-2 py-0.5 rounded-lg ${
+                    className={`font-mono tabular-nums font-black px-2 py-0.5 rounded-lg ${
                       isOverFiveMin
                         ? 'text-rose-300 bg-rose-500/20'
                         : 'text-yellow-300 bg-yellow-400/15'
@@ -102,7 +102,7 @@ export const LiveRestroomBanner: React.FC<LiveRestroomBannerProps> = ({
                   <button
                     type="button"
                     onClick={() => onMarkReturned(s)}
-                    className="px-2.5 py-1 bg-emerald-500 hover:bg-emerald-400 text-black font-black rounded-lg transition-colors whitespace-nowrap"
+                    className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs sm:text-sm rounded-lg transition-colors whitespace-nowrap"
                   >
                     Mark Returned
                   </button>
