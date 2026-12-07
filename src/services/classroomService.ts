@@ -92,6 +92,8 @@ export async function seedDefaultClassroom(email: string, resetExisting = false)
             present: true,
             isCurrentlyOut: false,
             outAtMs: null,
+            noPass: false,
+            queuedAtMs: null,
             q1Total: 4,
             q1Used: 0,
             q2Total: 4,
@@ -263,6 +265,8 @@ export async function addStudentsToSection(
           present: true,
           isCurrentlyOut: false,
           outAtMs: null,
+          noPass: false,
+          queuedAtMs: null,
           q1Total: 4,
           q1Used: 0,
           q2Total: 4,
@@ -297,6 +301,96 @@ export async function toggleStudentAttendance(
       updatedAt: serverTimestamp(),
       updatedByEmail: email,
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleStudentNoPass(
+  sectionId: string,
+  student: StudentRecord,
+  noPass: boolean,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${student.id}`;
+  try {
+    await updateDoc(studentDocRef(sectionId, student.id), {
+      noPass,
+      ...(noPass && student.queuedAtMs !== null ? { queuedAtMs: null } : {}),
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setStudentRestroomQueue(
+  sectionId: string,
+  studentId: string,
+  queuedAtMs: number | null,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${studentId}`;
+  try {
+    await updateDoc(studentDocRef(sectionId, studentId), {
+      queuedAtMs,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function swapStudentQueueOrder(
+  sectionId: string,
+  firstStudent: StudentRecord,
+  secondStudent: StudentRecord,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students`;
+  try {
+    const firstTs = firstStudent.queuedAtMs ?? Date.now();
+    let secondTs = secondStudent.queuedAtMs ?? firstTs + 1;
+    if (firstTs === secondTs) {
+      secondTs = firstTs + 1;
+    }
+
+    const batch = writeBatch(db);
+    batch.update(studentDocRef(sectionId, firstStudent.id), {
+      queuedAtMs: secondTs,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    batch.update(studentDocRef(sectionId, secondStudent.id), {
+      queuedAtMs: firstTs,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function clearSectionRestroomQueue(
+  sectionId: string,
+  queuedStudents: StudentRecord[],
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students`;
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = queuedStudents.map((st) => (batch) => {
+      batch.update(studentDocRef(sectionId, st.id), {
+        queuedAtMs: null,
+        updatedAt: serverTimestamp(),
+        updatedByEmail: email,
+      });
+    });
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -369,7 +463,7 @@ export async function useStudentPass(
   const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${student.id}`;
   try {
     const stats = getQuarterPassStats(student, quarter);
-    if (student.isCurrentlyOut || stats.used >= stats.total) return;
+    if (student.isCurrentlyOut || student.noPass || stats.used >= stats.total) return;
 
     const nowMs = Date.now();
     const usedField = getQuarterUsedField(quarter);
@@ -379,6 +473,7 @@ export async function useStudentPass(
     batch.update(studentDocRef(sectionId, student.id), {
       isCurrentlyOut: true,
       outAtMs: nowMs,
+      ...(student.queuedAtMs !== null ? { queuedAtMs: null } : {}),
       [usedField]: stats.used + 1,
       updatedAt: serverTimestamp(),
       updatedByEmail: email,
@@ -532,6 +627,8 @@ interface LegacyStudentShape {
   isCurrentlyOut?: boolean;
   outAt?: number | null;
   outAtMs?: number | null;
+  noPass?: boolean;
+  queuedAtMs?: number | null;
   passes?: Record<
     string,
     {
@@ -671,6 +768,9 @@ export async function importLegacyBackupIntoFirestore(
             present: st.present !== false,
             isCurrentlyOut: isOut,
             outAtMs,
+            noPass: Boolean(st.noPass),
+            queuedAtMs:
+              typeof st.queuedAtMs === 'number' && st.queuedAtMs > 0 ? st.queuedAtMs : null,
             q1Total,
             q1Used,
             q2Total,

@@ -135,6 +135,14 @@
           "type": "number",
           "description": "Epoch milliseconds when the student left for the restroom, or null."
         },
+        "noPass": {
+          "type": "boolean",
+          "description": "Whether the student is currently on the no pass list."
+        },
+        "queuedAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the student joined the next-up restroom line, or null."
+        },
         "q1Total": { "type": "integer" },
         "q1Used": { "type": "integer" },
         "q2Total": { "type": "integer" },

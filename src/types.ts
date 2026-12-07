@@ -33,6 +33,8 @@ export interface StudentRecord {
   present: boolean;
   isCurrentlyOut: boolean;
   outAtMs: number | null;
+  noPass: boolean;
+  queuedAtMs: number | null;
   q1Total: number;
   q1Used: number;
   q2Total: number;
@@ -78,4 +80,4 @@ export interface PassLog {
 
 export type ActiveTab = 'groups' | 'restroom' | 'roster' | 'settings';
 
-export type RestroomFilter = 'all' | 'out' | 'low';
+export type RestroomFilter = 'all' | 'out' | 'queued' | 'nopass' | 'low';

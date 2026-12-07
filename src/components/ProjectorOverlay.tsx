@@ -548,13 +548,22 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       className="p-2.5 bg-black border border-neutral-800 rounded-xl flex items-center justify-between gap-2"
                     >
                       <div>
-                        <div className="font-black text-xs text-white">{s.name}</div>
+                        <div className="font-black text-xs text-white flex items-center gap-1.5">
+                          <span>{s.name}</span>
+                          {s.noPass && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-black bg-rose-500 text-white rounded">
+                              NO PASS
+                            </span>
+                          )}
+                        </div>
                         <div
                           className={`text-[11px] font-bold font-mono ${
-                            qStats.remaining === 0 ? 'text-rose-400' : 'text-yellow-300'
+                            s.noPass || qStats.remaining === 0 ? 'text-rose-400' : 'text-yellow-300'
                           }`}
                         >
-                          {qStats.remaining}/{qStats.total} passes left ({config.activeQuarter})
+                          {s.noPass
+                            ? `No Pass List (${qStats.remaining}/${qStats.total} left)`
+                            : `${qStats.remaining}/${qStats.total} passes left (${config.activeQuarter})`}
                         </div>
                       </div>
                       {s.isCurrentlyOut ? (
@@ -568,15 +577,19 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       ) : (
                         <button
                           type="button"
-                          disabled={qStats.remaining === 0}
+                          disabled={s.noPass || qStats.remaining === 0}
                           onClick={() => onUsePass(s)}
                           className={`px-3 py-1.5 font-black text-xs rounded-xl ${
-                            qStats.remaining === 0
+                            s.noPass || qStats.remaining === 0
                               ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
                               : 'bg-yellow-400 hover:bg-yellow-300 text-black'
                           }`}
                         >
-                          {qStats.remaining === 0 ? '0 Left' : 'Use Pass'}
+                          {s.noPass
+                            ? 'No Pass'
+                            : qStats.remaining === 0
+                              ? '0 Left'
+                              : 'Use Pass'}
                         </button>
                       )}
                     </div>

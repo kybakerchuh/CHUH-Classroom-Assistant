@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, UserPlus, Upload } from 'lucide-react';
+import { Ban, Trash2, UserPlus, Upload } from 'lucide-react';
 import { ClassSection, StudentRecord } from '../types';
 import { parseImportedStudentName } from '../utils/formatting';
 
@@ -8,6 +8,7 @@ interface RosterTabProps {
   students: StudentRecord[];
   onAddStudents: (names: string[]) => void;
   onToggleAttendance: (student: StudentRecord) => void;
+  onToggleNoPass: (student: StudentRecord) => void;
   onDeleteStudent: (student: StudentRecord) => void;
   onClearRoster: () => void;
   onToast: (msg: string, type?: 'success' | 'error') => void;
@@ -18,6 +19,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
   students,
   onAddStudents,
   onToggleAttendance,
+  onToggleNoPass,
   onDeleteStudent,
   onClearRoster,
   onToast,
@@ -181,6 +183,19 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleNoPass(s)}
+                    title={s.noPass ? 'Remove from No Pass list' : 'Mark as No Pass'}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1 transition-all whitespace-nowrap ${
+                      s.noPass
+                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
+                        : 'bg-neutral-900 text-neutral-400 hover:text-rose-300 border-neutral-800'
+                    }`}
+                  >
+                    <Ban className="w-3 h-3" />
+                    <span>{s.noPass ? 'No Pass ✓' : 'No Pass'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => onToggleAttendance(s)}

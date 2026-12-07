@@ -34,6 +34,7 @@ import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   addStudentsToSection,
   clearAllRostersForNewYear,
+  clearSectionRestroomQueue,
   clearSectionRoster,
   createSection,
   deleteSectionWithChildren,
@@ -45,7 +46,10 @@ import {
   resetQuarterPassesForSection,
   saveGeneratedGroups,
   seedDefaultClassroom,
+  setStudentRestroomQueue,
+  swapStudentQueueOrder,
   toggleStudentAttendance,
+  toggleStudentNoPass,
   updateClassroomQuarter,
   updateClassroomSettings,
   useStudentPass,
@@ -245,6 +249,9 @@ export default function App() {
             present: data.present !== false,
             isCurrentlyOut: Boolean(data.isCurrentlyOut),
             outAtMs: typeof data.outAtMs === 'number' ? data.outAtMs : null,
+            noPass: Boolean(data.noPass),
+            queuedAtMs:
+              typeof data.queuedAtMs === 'number' && data.queuedAtMs > 0 ? data.queuedAtMs : null,
             q1Total: Number(data.q1Total ?? 4),
             q1Used: Number(data.q1Used ?? 0),
             q2Total: Number(data.q2Total ?? 4),
@@ -307,12 +314,20 @@ export default function App() {
     [students],
   );
 
+  const queuedStudents = useMemo(
+    () =>
+      students
+        .filter((s) => s.queuedAtMs !== null && !s.isCurrentlyOut && !s.noPass)
+        .sort((a, b) => (a.queuedAtMs ?? 0) - (b.queuedAtMs ?? 0)),
+    [students],
+  );
+
   useEffect(() => {
-    if (outStudents.length === 0) return;
+    if (outStudents.length === 0 && queuedStudents.length === 0) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [outStudents.length]);
+  }, [outStudents.length, queuedStudents.length]);
 
   if (!isAuthorized) {
     return <AuthGate user={user} authLoading={authLoading} />;
@@ -422,8 +437,65 @@ export default function App() {
 
   const handleUsePass = async (student: StudentRecord) => {
     if (!activeSection) return;
+    if (student.noPass) {
+      showToast(`${student.name} is on the No Pass list.`, 'error');
+      return;
+    }
     await useStudentPass(activeSection.id, student, config.activeQuarter, teacherEmail);
     showToast(`Issued ${config.activeQuarter} pass to ${student.name}`);
+  };
+
+  const handleToggleNoPass = async (student: StudentRecord) => {
+    if (!activeSection) return;
+    const nextNoPass = !student.noPass;
+    await toggleStudentNoPass(activeSection.id, student, nextNoPass, teacherEmail);
+    showToast(
+      nextNoPass
+        ? `Added ${student.name} to the No Pass list`
+        : `Removed ${student.name} from the No Pass list`,
+    );
+  };
+
+  const handleToggleQueue = async (student: StudentRecord) => {
+    if (!activeSection) return;
+    if (student.queuedAtMs !== null) {
+      await setStudentRestroomQueue(activeSection.id, student.id, null, teacherEmail);
+      showToast(`Removed ${student.name} from the restroom line`);
+      return;
+    }
+    if (student.noPass) {
+      showToast(`${student.name} is on the No Pass list.`, 'error');
+      return;
+    }
+    if (student.isCurrentlyOut) {
+      showToast(`${student.name} is already out to the restroom.`, 'error');
+      return;
+    }
+    const maxQueuedAt = queuedStudents.reduce(
+      (max, st) => Math.max(max, st.queuedAtMs ?? 0),
+      0,
+    );
+    const nextTs = Math.max(Date.now(), maxQueuedAt + 1);
+    await setStudentRestroomQueue(activeSection.id, student.id, nextTs, teacherEmail);
+    showToast(`Added ${student.name} to the restroom line`);
+  };
+
+  const handleMoveQueueItem = async (index: number, direction: 'up' | 'down') => {
+    if (!activeSection) return;
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= queuedStudents.length) return;
+    await swapStudentQueueOrder(
+      activeSection.id,
+      queuedStudents[index],
+      queuedStudents[targetIdx],
+      teacherEmail,
+    );
+  };
+
+  const handleClearQueue = async () => {
+    if (!activeSection || queuedStudents.length === 0) return;
+    await clearSectionRestroomQueue(activeSection.id, queuedStudents, teacherEmail);
+    showToast('Cleared restroom waitlist');
   };
 
   const handleMarkReturned = async (student: StudentRecord) => {
@@ -794,6 +866,10 @@ export default function App() {
               onUsePass={(s) => void handleUsePass(s)}
               onMarkReturned={(s) => void handleMarkReturned(s)}
               onRefundPass={(s) => void handleRefundPass(s)}
+              onToggleNoPass={(s) => void handleToggleNoPass(s)}
+              onToggleQueue={(s) => void handleToggleQueue(s)}
+              onMoveQueueItem={(idx, dir) => void handleMoveQueueItem(idx, dir)}
+              onClearQueue={() => void handleClearQueue()}
               onResetQuarter={handleResetQuarter}
               onOpenHistory={(s) => setHistoryStudentId(s.id)}
               onExportFullYearCSV={() => void handleExportFullYearCSV()}
@@ -824,6 +900,7 @@ export default function App() {
                 if (!activeSection) return;
                 void toggleStudentAttendance(activeSection.id, s.id, !s.present, teacherEmail);
               }}
+              onToggleNoPass={(s) => void handleToggleNoPass(s)}
               onDeleteStudent={(s) => {
                 if (!activeSection) return;
                 void deleteStudentFromSection(activeSection.id, s.id).then(() =>

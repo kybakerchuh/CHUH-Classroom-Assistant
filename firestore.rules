@@ -107,6 +107,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'name', 'order', 'present', 'isCurrentlyOut', 'outAtMs',
+          'noPass', 'queuedAtMs',
           'q1Total', 'q1Used', 'q2Total', 'q2Used', 'q3Total', 'q3Used', 'q4Total', 'q4Used',
           'updatedAt', 'updatedByEmail'
         ])
@@ -118,6 +119,8 @@ service cloud.firestore {
         && data.isCurrentlyOut is bool
         && (data.outAtMs == null || (data.outAtMs is number && data.outAtMs > 0))
         && (!data.isCurrentlyOut || data.outAtMs != null)
+        && (!('noPass' in data) || data.noPass is bool)
+        && (!('queuedAtMs' in data) || data.queuedAtMs == null || (data.queuedAtMs is number && data.queuedAtMs > 0))
         && data.q1Total is int && data.q1Total >= 1 && data.q1Total <= 20
         && data.q1Used is int && data.q1Used >= 0 && data.q1Used <= data.q1Total
         && data.q2Total is int && data.q2Total >= 1 && data.q2Total <= 20
@@ -216,18 +219,33 @@ service cloud.firestore {
             && incoming().id == existing().id
             && (
               incoming().diff(existing()).affectedKeys().hasOnly(['present', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['noPass', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['noPass', 'queuedAtMs', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['queuedAtMs', 'updatedAt', 'updatedByEmail']) ||
               incoming().diff(existing()).affectedKeys().hasOnly(['name', 'order', 'updatedAt', 'updatedByEmail']) ||
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'isCurrentlyOut', 'outAtMs', 'q1Used', 'updatedAt', 'updatedByEmail'
               ]) ||
               incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'queuedAtMs', 'q1Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
                 'isCurrentlyOut', 'outAtMs', 'q2Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'queuedAtMs', 'q2Used', 'updatedAt', 'updatedByEmail'
               ]) ||
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'isCurrentlyOut', 'outAtMs', 'q3Used', 'updatedAt', 'updatedByEmail'
               ]) ||
               incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'queuedAtMs', 'q3Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
                 'isCurrentlyOut', 'outAtMs', 'q4Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'queuedAtMs', 'q4Used', 'updatedAt', 'updatedByEmail'
               ])
             );
           allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(studentId);
