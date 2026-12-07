@@ -819,16 +819,16 @@ export default function App() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-5 py-2.5 text-sm rounded-xl transition-all flex items-center gap-2 whitespace-nowrap shrink-0 ${
+              className={`px-5 py-3 text-base sm:text-lg rounded-xl transition-all flex items-center gap-2.5 whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
                   ? 'bg-yellow-400 text-black font-black shadow-md'
-                  : 'font-extrabold text-neutral-400 hover:text-yellow-300'
+                  : 'font-extrabold text-neutral-300 hover:text-yellow-300'
               }`}
             >
               <span>{tab.label}</span>
               {'count' in tab && tab.count > 0 && (
                 <span
-                  className={`px-2 py-0.5 text-[10px] font-black font-mono rounded-full ${
+                  className={`px-2.5 py-0.5 text-xs font-black font-mono tabular-nums rounded-full ${
                     activeTab === tab.id ? 'bg-black text-yellow-300' : 'bg-yellow-400 text-black'
                   }`}
                 >

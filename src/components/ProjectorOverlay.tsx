@@ -438,48 +438,57 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   dragOverIdx === groupIdx ? 'ring-4 ring-yellow-400' : ''
                 } ${isGroupWinner ? 'spotlight-group-winner' : ''}`}
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2 shrink-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-sm">{color.dot}</span>
+                <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5 shrink-0 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-lg sm:text-xl shrink-0">{color.dot}</span>
                     <h3
-                      className={`text-sm sm:text-base font-black ${color.headerText} truncate uppercase tracking-wide`}
+                      className={`text-lg sm:text-xl lg:text-2xl font-black ${color.headerText} truncate uppercase tracking-wide`}
                     >
                       {group.name}
                     </h3>
                   </div>
                   <span
-                    className={`text-xs font-black ${color.badgeBg} text-black px-2 py-0.5 rounded-full shrink-0 font-mono tabular-nums`}
+                    className={`text-sm sm:text-base font-black ${color.badgeBg} text-black px-3 py-0.5 rounded-full shrink-0 font-mono tabular-nums`}
                   >
                     {resolvedStudents.length}
                   </span>
                 </div>
 
-                <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto p-1">
+                <div className="space-y-2 flex-1 min-h-0 overflow-y-auto p-1">
                   {resolvedStudents.length === 0 ? (
-                    <div className="text-xs text-neutral-500 italic text-center py-6">
+                    <div className="text-sm text-neutral-500 italic text-center py-6">
                       Drag students here
                     </div>
                   ) : (
                     resolvedStudents.map(({ student, sIdx }) => {
                       const isWinner = spotlightWinner?.id === student.id;
                       const isSpinHighlight = !spotlightWinner && spotlightId === student.id;
+                      const nameSizeClass =
+                        resolvedStudents.length > 8
+                          ? 'text-base sm:text-lg leading-snug'
+                          : resolvedStudents.length > 5
+                            ? 'text-xl sm:text-2xl leading-tight'
+                            : 'text-2xl sm:text-3xl lg:text-[32px] leading-tight';
+                      const rowPaddingClass =
+                        resolvedStudents.length > 5 ? 'px-3 py-2' : 'px-3.5 py-2.5';
+
                       return (
                         <div
                           key={`${student.id}_${sIdx}`}
                           draggable
                           onDragStart={() => setDragInfo({ groupIdx, studentIdx: sIdx })}
-                          className={`px-3 py-2 bg-black rounded-xl border border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item ${
+                          className={`${rowPaddingClass} bg-black rounded-xl border border-white/10 flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item ${
                             isWinner ? 'spotlight-winner animate-tigerGlow' : ''
                           } ${isSpinHighlight ? 'ring-2 ring-yellow-300 bg-yellow-400 text-black' : ''}`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className={`w-2.5 h-2.5 rounded-full ${color.badgeBg} shrink-0`} />
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-3 h-3 rounded-full ${color.badgeBg} shrink-0`}
+                            />
                             <span
-                              className={`${
-                                resolvedStudents.length > 8
-                                  ? 'text-sm sm:text-base'
-                                  : 'text-base sm:text-lg lg:text-xl'
-                              } font-black text-white truncate`}
+                              className={`${nameSizeClass} font-black truncate ${
+                                isSpinHighlight ? 'text-black' : 'text-white'
+                              }`}
                             >
                               {student.name}
                             </span>
@@ -490,7 +499,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                             title="Remove"
                             className="opacity-0 group-hover/item:opacity-100 text-neutral-400 hover:text-rose-400 p-0.5 rounded transition-opacity shrink-0"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <X className="w-4 h-4" />
                           </button>
                         </div>
                       );

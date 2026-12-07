@@ -146,27 +146,27 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
     <div className="space-y-6">
       {/* Quarter Selector & Summary Bar */}
       <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-neutral-800 pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
           <div>
-            <h2 className="text-2xl sm:text-[26px] font-black text-yellow-300">
+            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-yellow-300">
               Quarterly Restroom Pass Tracker
             </h2>
-            <p className="text-sm text-neutral-300 mt-1">
+            <p className="text-base sm:text-lg text-neutral-300 mt-1.5">
               Every student receives 4 passes per quarter. All usage, elapsed time, waitlist order,
               and No Pass flags sync live across co-teacher devices.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 bg-black p-1.5 rounded-xl border border-neutral-800 self-start lg:self-auto">
+          <div className="flex flex-wrap items-center gap-1.5 bg-black p-1.5 rounded-xl border border-neutral-800 self-start lg:self-auto shrink-0">
             {QUARTERS.map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => onSwitchQuarter(q)}
-                className={`px-4 py-2.5 font-black text-sm rounded-lg transition-all whitespace-nowrap ${
+                className={`px-5 py-3 font-black text-base rounded-lg transition-all whitespace-nowrap ${
                   activeQuarter === q
                     ? 'bg-yellow-400 text-black shadow-md'
-                    : 'text-neutral-400 hover:text-white'
+                    : 'text-neutral-300 hover:text-white'
                 }`}
               >
                 Quarter {q.replace('Q', '')}
