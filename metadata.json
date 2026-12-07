@@ -1,0 +1,6 @@
+{
+  "name": "CHUH Tiger GroupCraft & Classroom Assistant",
+  "description": "Shared classroom assistant for tracking quarterly restroom passes, elapsed time, and random color groups for CHUH co-teachers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

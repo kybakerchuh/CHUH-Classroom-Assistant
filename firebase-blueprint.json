@@ -1,0 +1,251 @@
+{
+  "entities": {
+    "Classroom": {
+      "title": "Classroom",
+      "description": "Shared classroom configuration, active quarter, and grouping parameters.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Classroom display title.",
+          "maxLength": 100
+        },
+        "activeQuarter": {
+          "type": "string",
+          "description": "Active academic quarter.",
+          "enum": ["Q1", "Q2", "Q3", "Q4"]
+        },
+        "targetGroupSize": {
+          "type": "integer",
+          "description": "Target students per color group (1 to 20)."
+        },
+        "targetGroupCount": {
+          "type": "integer",
+          "description": "Target total number of color groups (1 to 12)."
+        },
+        "remainderStrategy": {
+          "type": "string",
+          "description": "How leftover students are distributed.",
+          "enum": ["distribute", "extra"]
+        },
+        "forceExactGroupCount": {
+          "type": "boolean",
+          "description": "Whether to always create the exact number of groups."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Sentinel flag indicating initial roster seeding completed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Verified email of the teacher who last updated this document.",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "title",
+        "activeQuarter",
+        "targetGroupSize",
+        "targetGroupCount",
+        "remainderStrategy",
+        "forceExactGroupCount",
+        "seeded",
+        "updatedAt",
+        "updatedByEmail"
+      ]
+    },
+    "ClassSection": {
+      "title": "ClassSection",
+      "description": "A class period with its display order and latest generated color groups.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Section document identifier.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Class period name (e.g., Period 2 - Algebra Plus).",
+          "maxLength": 100
+        },
+        "order": {
+          "type": "integer",
+          "description": "Sort order in the schedule dropdown."
+        },
+        "generatedGroups": {
+          "type": "array",
+          "description": "Bounded array (max 12) of generated color groups referencing student IDs."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Verified email of the teacher who last updated this section.",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "order",
+        "generatedGroups",
+        "updatedAt",
+        "updatedByEmail"
+      ]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student roster record with attendance, active bathroom status, and Q1-Q4 pass counters.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Student identifier.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Student display name.",
+          "maxLength": 80
+        },
+        "order": {
+          "type": "integer",
+          "description": "Roster display order."
+        },
+        "present": {
+          "type": "boolean",
+          "description": "Whether the student is present for grouping."
+        },
+        "isCurrentlyOut": {
+          "type": "boolean",
+          "description": "Whether the student is currently out on a restroom pass."
+        },
+        "outAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the student left for the restroom, or null."
+        },
+        "q1Total": { "type": "integer" },
+        "q1Used": { "type": "integer" },
+        "q2Total": { "type": "integer" },
+        "q2Used": { "type": "integer" },
+        "q3Total": { "type": "integer" },
+        "q3Used": { "type": "integer" },
+        "q4Total": { "type": "integer" },
+        "q4Used": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "order",
+        "present",
+        "isCurrentlyOut",
+        "outAtMs",
+        "q1Total",
+        "q1Used",
+        "q2Total",
+        "q2Used",
+        "q3Total",
+        "q3Used",
+        "q4Total",
+        "q4Used",
+        "updatedAt",
+        "updatedByEmail"
+      ]
+    },
+    "PassLog": {
+      "title": "PassLog",
+      "description": "Immutable timestamped restroom pass event log entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "quarter": {
+          "type": "string",
+          "enum": ["Q1", "Q2", "Q3", "Q4"]
+        },
+        "action": {
+          "type": "string",
+          "enum": ["Used Pass", "Returned", "Refunded (+1 Pass)", "Quarter Reset"]
+        },
+        "outAtMs": {
+          "type": "number"
+        },
+        "returnedAtMs": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "studentName",
+        "quarter",
+        "action",
+        "outAtMs",
+        "returnedAtMs",
+        "durationSec",
+        "recordedBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/classrooms/{classroomId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Shared classroom configuration document."
+    },
+    "/classrooms/{classroomId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/ClassSection" },
+      "description": "Class period documents with color groups."
+    },
+    "/classrooms/{classroomId}/sections/{sectionId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Students in a class period with attendance and Q1-Q4 pass counts."
+    },
+    "/classrooms/{classroomId}/sections/{sectionId}/passLogs/{logId}": {
+      "schema": { "$ref": "#/entities/PassLog" },
+      "description": "Timestamped restroom pass event history for a class period."
+    }
+  }
+}

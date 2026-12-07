@@ -1,0 +1,252 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAllowedTeacher() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in ['ky_baker@chuh.org', 'j_kravitz@chuh.org'];
+    }
+
+    function isOwnAuditEmail(emailField) {
+      return emailField is string
+        && emailField.size() >= 3
+        && emailField.size() <= 120
+        && emailField.lower() == request.auth.token.email.lower();
+    }
+
+    function classroomExists(classroomId) {
+      return exists(/databases/$(database)/documents/classrooms/$(classroomId))
+        || existsAfter(/databases/$(database)/documents/classrooms/$(classroomId));
+    }
+
+    function sectionExists(classroomId, sectionId) {
+      return exists(/databases/$(database)/documents/classrooms/$(classroomId)/sections/$(sectionId))
+        || existsAfter(/databases/$(database)/documents/classrooms/$(classroomId)/sections/$(sectionId));
+    }
+
+    function studentExists(classroomId, sectionId, studentId) {
+      return exists(/databases/$(database)/documents/classrooms/$(classroomId)/sections/$(sectionId)/students/$(studentId))
+        || existsAfter(/databases/$(database)/documents/classrooms/$(classroomId)/sections/$(sectionId)/students/$(studentId));
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidClassroom(data) {
+      return data.keys().hasAll([
+          'title', 'activeQuarter', 'targetGroupSize', 'targetGroupCount',
+          'remainderStrategy', 'forceExactGroupCount', 'seeded', 'updatedAt', 'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'title', 'activeQuarter', 'targetGroupSize', 'targetGroupCount',
+          'remainderStrategy', 'forceExactGroupCount', 'seeded', 'updatedAt', 'updatedByEmail'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.activeQuarter in ['Q1', 'Q2', 'Q3', 'Q4']
+        && data.targetGroupSize is int && data.targetGroupSize >= 1 && data.targetGroupSize <= 20
+        && data.targetGroupCount is int && data.targetGroupCount >= 1 && data.targetGroupCount <= 12
+        && data.remainderStrategy in ['distribute', 'extra']
+        && data.forceExactGroupCount is bool
+        && data.seeded is bool
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && isOwnAuditEmail(data.updatedByEmail);
+    }
+
+    function isValidGroupItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'name', 'colorKey', 'studentIds'])
+        && item.keys().hasOnly(['id', 'name', 'colorKey', 'studentIds'])
+        && isValidId(item.id)
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 60
+        && item.colorKey in ['red', 'orange', 'blue', 'yellow', 'green', 'purple']
+        && item.studentIds is list && item.studentIds.size() <= 60
+        && (item.studentIds.size() == 0 || (item.studentIds[0] is string && item.studentIds[0].size() <= 64));
+    }
+
+    function isValidSection(data, sectionId) {
+      return data.keys().hasAll(['id', 'name', 'order', 'generatedGroups', 'updatedAt', 'updatedByEmail'])
+        && data.keys().hasOnly(['id', 'name', 'order', 'generatedGroups', 'updatedAt', 'updatedByEmail'])
+        && isValidId(data.id)
+        && data.id == sectionId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && data.generatedGroups is list && data.generatedGroups.size() <= 12
+        && (data.generatedGroups.size() == 0 || isValidGroupItem(data.generatedGroups[0]))
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && isOwnAuditEmail(data.updatedByEmail);
+    }
+
+    function isValidStudent(data, studentId) {
+      return data.keys().hasAll([
+          'id', 'name', 'order', 'present', 'isCurrentlyOut', 'outAtMs',
+          'q1Total', 'q1Used', 'q2Total', 'q2Used', 'q3Total', 'q3Used', 'q4Total', 'q4Used',
+          'updatedAt', 'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'order', 'present', 'isCurrentlyOut', 'outAtMs',
+          'q1Total', 'q1Used', 'q2Total', 'q2Used', 'q3Total', 'q3Used', 'q4Total', 'q4Used',
+          'updatedAt', 'updatedByEmail'
+        ])
+        && isValidId(data.id)
+        && data.id == studentId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.order is int && data.order >= 0 && data.order <= 1000
+        && data.present is bool
+        && data.isCurrentlyOut is bool
+        && (data.outAtMs == null || (data.outAtMs is number && data.outAtMs > 0))
+        && (!data.isCurrentlyOut || data.outAtMs != null)
+        && data.q1Total is int && data.q1Total >= 1 && data.q1Total <= 20
+        && data.q1Used is int && data.q1Used >= 0 && data.q1Used <= data.q1Total
+        && data.q2Total is int && data.q2Total >= 1 && data.q2Total <= 20
+        && data.q2Used is int && data.q2Used >= 0 && data.q2Used <= data.q2Total
+        && data.q3Total is int && data.q3Total >= 1 && data.q3Total <= 20
+        && data.q3Used is int && data.q3Used >= 0 && data.q3Used <= data.q3Total
+        && data.q4Total is int && data.q4Total >= 1 && data.q4Total <= 20
+        && data.q4Used is int && data.q4Used >= 0 && data.q4Used <= data.q4Total
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && isOwnAuditEmail(data.updatedByEmail);
+    }
+
+    function isValidPassLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'quarter', 'action',
+          'outAtMs', 'returnedAtMs', 'durationSec', 'recordedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'quarter', 'action',
+          'outAtMs', 'returnedAtMs', 'durationSec', 'recordedBy', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+        && data.quarter in ['Q1', 'Q2', 'Q3', 'Q4']
+        && data.action in ['Used Pass', 'Returned', 'Refunded (+1 Pass)', 'Quarter Reset']
+        && (data.outAtMs == null || (data.outAtMs is number && data.outAtMs > 0))
+        && (data.returnedAtMs == null || (data.returnedAtMs is number && data.returnedAtMs > 0))
+        && (data.durationSec == null || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400))
+        && isOwnAuditEmail(data.recordedBy)
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // --- COLLECTION RULES ---
+    match /classrooms/{classroomId} {
+      allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers';
+      allow list: if false;
+      allow create: if isAllowedTeacher()
+        && classroomId == 'chuh-tigers'
+        && isValidClassroom(incoming());
+      allow update: if isAllowedTeacher()
+        && classroomId == 'chuh-tigers'
+        && isValidClassroom(incoming())
+        && incoming().seeded == existing().seeded
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeQuarter', 'updatedAt', 'updatedByEmail']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'targetGroupSize', 'targetGroupCount', 'remainderStrategy',
+            'forceExactGroupCount', 'updatedAt', 'updatedByEmail'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt', 'updatedByEmail']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'activeQuarter', 'targetGroupSize', 'targetGroupCount',
+            'remainderStrategy', 'forceExactGroupCount', 'updatedAt', 'updatedByEmail'
+          ])
+        );
+      allow delete: if false;
+
+      match /sections/{sectionId} {
+        allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId);
+        allow list: if isAllowedTeacher() && classroomId == 'chuh-tigers';
+        allow create: if isAllowedTeacher()
+          && classroomId == 'chuh-tigers'
+          && isValidId(sectionId)
+          && isValidSection(incoming(), sectionId)
+          && classroomExists(classroomId);
+        allow update: if isAllowedTeacher()
+          && classroomId == 'chuh-tigers'
+          && isValidId(sectionId)
+          && isValidSection(incoming(), sectionId)
+          && incoming().id == existing().id
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt', 'updatedByEmail']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['generatedGroups', 'updatedAt', 'updatedByEmail']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt', 'updatedByEmail'])
+          );
+        allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId);
+
+        match /students/{studentId} {
+          allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(studentId);
+          allow list: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId);
+          allow create: if isAllowedTeacher()
+            && classroomId == 'chuh-tigers'
+            && isValidId(sectionId)
+            && isValidId(studentId)
+            && isValidStudent(incoming(), studentId)
+            && sectionExists(classroomId, sectionId);
+          allow update: if isAllowedTeacher()
+            && classroomId == 'chuh-tigers'
+            && isValidId(sectionId)
+            && isValidId(studentId)
+            && isValidStudent(incoming(), studentId)
+            && incoming().id == existing().id
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['present', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'order', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'q1Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'q2Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'q3Used', 'updatedAt', 'updatedByEmail'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'isCurrentlyOut', 'outAtMs', 'q4Used', 'updatedAt', 'updatedByEmail'
+              ])
+            );
+          allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(studentId);
+        }
+
+        match /passLogs/{logId} {
+          allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(logId);
+          allow list: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId);
+          allow create: if isAllowedTeacher()
+            && classroomId == 'chuh-tigers'
+            && isValidId(sectionId)
+            && isValidId(logId)
+            && isValidPassLog(incoming(), logId)
+            && sectionExists(classroomId, sectionId)
+            && (incoming().action == 'Quarter Reset' || studentExists(classroomId, sectionId, incoming().studentId));
+          allow update: if false;
+          allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(logId);
+        }
+      }
+    }
+  }
+}

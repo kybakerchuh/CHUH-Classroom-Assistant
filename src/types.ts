@@ -1,0 +1,81 @@
+export type Quarter = 'Q1' | 'Q2' | 'Q3' | 'Q4';
+
+export type RemainderStrategy = 'distribute' | 'extra';
+
+export type ColorKey = 'red' | 'orange' | 'blue' | 'yellow' | 'green' | 'purple';
+
+export type PassAction =
+  | 'Used Pass'
+  | 'Returned'
+  | 'Refunded (+1 Pass)'
+  | 'Quarter Reset';
+
+export interface ColorDefinition {
+  key: ColorKey;
+  name: string;
+  dot: string;
+  badgeBg: string;
+  cardBorder: string;
+  headerText: string;
+}
+
+export interface GroupItem {
+  id: string;
+  name: string;
+  colorKey: ColorKey;
+  studentIds: string[];
+}
+
+export interface StudentRecord {
+  id: string;
+  name: string;
+  order: number;
+  present: boolean;
+  isCurrentlyOut: boolean;
+  outAtMs: number | null;
+  q1Total: number;
+  q1Used: number;
+  q2Total: number;
+  q2Used: number;
+  q3Total: number;
+  q3Used: number;
+  q4Total: number;
+  q4Used: number;
+  updatedByEmail: string;
+}
+
+export interface ClassSection {
+  id: string;
+  name: string;
+  order: number;
+  generatedGroups: GroupItem[];
+  updatedByEmail: string;
+}
+
+export interface ClassroomConfig {
+  title: string;
+  activeQuarter: Quarter;
+  targetGroupSize: number;
+  targetGroupCount: number;
+  remainderStrategy: RemainderStrategy;
+  forceExactGroupCount: boolean;
+  seeded: boolean;
+  updatedByEmail: string;
+}
+
+export interface PassLog {
+  id: string;
+  studentId: string;
+  studentName: string;
+  quarter: Quarter;
+  action: PassAction;
+  outAtMs: number | null;
+  returnedAtMs: number | null;
+  durationSec: number | null;
+  recordedBy: string;
+  createdAtMs?: number;
+}
+
+export type ActiveTab = 'groups' | 'restroom' | 'roster' | 'settings';
+
+export type RestroomFilter = 'all' | 'out' | 'low';

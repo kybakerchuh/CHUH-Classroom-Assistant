@@ -1,0 +1,975 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  Timestamp,
+} from 'firebase/firestore';
+import confetti from 'canvas-confetti';
+import { ChevronDown, LogOut, MonitorPlay, Upload, Sparkles } from 'lucide-react';
+import { AuthGate } from './components/AuthGate';
+import { ColorGroupsTab } from './components/ColorGroupsTab';
+import { LiveRestroomBanner } from './components/LiveRestroomBanner';
+import {
+  ConfirmModal,
+  EditSectionModal,
+  PassHistoryModal,
+  RandomPickerModal,
+} from './components/Modals';
+import { ProjectorOverlay } from './components/ProjectorOverlay';
+import { RestroomTrackerTab } from './components/RestroomTrackerTab';
+import { RosterTab } from './components/RosterTab';
+import { SettingsTab } from './components/SettingsTab';
+import {
+  CLASSROOM_ID,
+  COLOR_DEFINITIONS,
+  COLOR_PALETTE_ORDER,
+} from './constants';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import {
+  addStudentsToSection,
+  clearAllRostersForNewYear,
+  clearSectionRoster,
+  createSection,
+  deleteSectionWithChildren,
+  deleteStudentFromSection,
+  importLegacyBackupIntoFirestore,
+  markStudentReturned,
+  refundStudentPass,
+  renameSection,
+  resetQuarterPassesForSection,
+  saveGeneratedGroups,
+  seedDefaultClassroom,
+  toggleStudentAttendance,
+  updateClassroomQuarter,
+  updateClassroomSettings,
+  useStudentPass,
+} from './services/classroomService';
+import {
+  ActiveTab,
+  ClassSection,
+  ClassroomConfig,
+  GroupItem,
+  PassLog,
+  Quarter,
+  StudentRecord,
+} from './types';
+import { playShuffleSound } from './utils/audio';
+import { formatDurationFromSeconds, isAllowedTeacherEmail } from './utils/formatting';
+
+const DEFAULT_CONFIG: ClassroomConfig = {
+  title: 'CHUH Tiger Classroom Assistant',
+  activeQuarter: 'Q1',
+  targetGroupSize: 4,
+  targetGroupCount: 4,
+  remainderStrategy: 'distribute',
+  forceExactGroupCount: true,
+  seeded: false,
+  updatedByEmail: '',
+};
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const [classroomLoaded, setClassroomLoaded] = useState(false);
+  const [classroomExists, setClassroomExists] = useState(false);
+  const [config, setConfig] = useState<ClassroomConfig>(DEFAULT_CONFIG);
+  const [sections, setSections] = useState<ClassSection[]>([]);
+  const [activeSectionId, setActiveSectionId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('chuh_active_section_id') || 'sec_p2';
+    } catch {
+      return 'sec_p2';
+    }
+  });
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [passLogs, setPassLogs] = useState<PassLog[]>([]);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('groups');
+  const [projectorOpen, setProjectorOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [historyStudentId, setHistoryStudentId] = useState<string | null>(null);
+  const [editingSection, setEditingSection] = useState<ClassSection | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  const [isInitializing, setIsInitializing] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const initImportInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
+    setToast({ msg, type });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
+  }, []);
+
+  // Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthLoading(false);
+    });
+    return unsub;
+  }, []);
+
+  const isAuthorized =
+    !authLoading &&
+    user !== null &&
+    user.emailVerified &&
+    isAllowedTeacherEmail(user.email);
+
+  const teacherEmail = user?.email?.toLowerCase() || '';
+
+  // Persist active section preference locally per browser
+  useEffect(() => {
+    try {
+      localStorage.setItem('chuh_active_section_id', activeSectionId);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [activeSectionId]);
+
+  // Classroom config & sections listeners (only when authorized)
+  useEffect(() => {
+    if (!isAuthorized) {
+      setClassroomLoaded(false);
+      setClassroomExists(false);
+      setSections([]);
+      return;
+    }
+
+    const classroomPath = `classrooms/${CLASSROOM_ID}`;
+    const unsubClassroom = onSnapshot(
+      doc(db, 'classrooms', CLASSROOM_ID),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setConfig({
+            title: String(data.title || 'CHUH Tiger Classroom Assistant'),
+            activeQuarter: (data.activeQuarter as Quarter) || 'Q1',
+            targetGroupSize: Number(data.targetGroupSize) || 4,
+            targetGroupCount: Number(data.targetGroupCount) || 4,
+            remainderStrategy: data.remainderStrategy === 'extra' ? 'extra' : 'distribute',
+            forceExactGroupCount: data.forceExactGroupCount !== false,
+            seeded: Boolean(data.seeded),
+            updatedByEmail: String(data.updatedByEmail || ''),
+          });
+          setClassroomExists(true);
+        } else {
+          setClassroomExists(false);
+        }
+        setClassroomLoaded(true);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, classroomPath);
+      },
+    );
+
+    const sectionsPath = `classrooms/${CLASSROOM_ID}/sections`;
+    const sectionsQuery = query(
+      collection(db, 'classrooms', CLASSROOM_ID, 'sections'),
+      orderBy('order', 'asc'),
+      limit(30),
+    );
+    const unsubSections = onSnapshot(
+      sectionsQuery,
+      (snap) => {
+        const list: ClassSection[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: String(data.id || d.id),
+            name: String(data.name || d.id),
+            order: Number(data.order ?? 0),
+            generatedGroups: Array.isArray(data.generatedGroups)
+              ? (data.generatedGroups as GroupItem[])
+              : [],
+            updatedByEmail: String(data.updatedByEmail || ''),
+          };
+        });
+        setSections(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, sectionsPath);
+      },
+    );
+
+    return () => {
+      unsubClassroom();
+      unsubSections();
+    };
+  }, [isAuthorized]);
+
+  // Keep activeSectionId valid when sections change
+  const activeSection = useMemo(() => {
+    if (sections.length === 0) return null;
+    return sections.find((s) => s.id === activeSectionId) || sections[0];
+  }, [sections, activeSectionId]);
+
+  const effectiveSectionId = activeSection?.id || '';
+
+  // Active section students & passLogs listeners
+  useEffect(() => {
+    if (!isAuthorized || !classroomExists || !effectiveSectionId) {
+      setStudents([]);
+      setPassLogs([]);
+      return;
+    }
+
+    const studentsPath = `classrooms/${CLASSROOM_ID}/sections/${effectiveSectionId}/students`;
+    const studentsQuery = query(
+      collection(db, 'classrooms', CLASSROOM_ID, 'sections', effectiveSectionId, 'students'),
+      orderBy('order', 'asc'),
+      limit(200),
+    );
+    const unsubStudents = onSnapshot(
+      studentsQuery,
+      (snap) => {
+        const list: StudentRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: String(data.id || d.id),
+            name: String(data.name || ''),
+            order: Number(data.order ?? 0),
+            present: data.present !== false,
+            isCurrentlyOut: Boolean(data.isCurrentlyOut),
+            outAtMs: typeof data.outAtMs === 'number' ? data.outAtMs : null,
+            q1Total: Number(data.q1Total ?? 4),
+            q1Used: Number(data.q1Used ?? 0),
+            q2Total: Number(data.q2Total ?? 4),
+            q2Used: Number(data.q2Used ?? 0),
+            q3Total: Number(data.q3Total ?? 4),
+            q3Used: Number(data.q3Used ?? 0),
+            q4Total: Number(data.q4Total ?? 4),
+            q4Used: Number(data.q4Used ?? 0),
+            updatedByEmail: String(data.updatedByEmail || ''),
+          };
+        });
+        setStudents(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, studentsPath);
+      },
+    );
+
+    const logsPath = `classrooms/${CLASSROOM_ID}/sections/${effectiveSectionId}/passLogs`;
+    const logsQuery = query(
+      collection(db, 'classrooms', CLASSROOM_ID, 'sections', effectiveSectionId, 'passLogs'),
+      orderBy('createdAt', 'desc'),
+      limit(200),
+    );
+    const unsubLogs = onSnapshot(
+      logsQuery,
+      (snap) => {
+        const list: PassLog[] = snap.docs.map((d) => {
+          const data = d.data();
+          const createdAt = data.createdAt as Timestamp | undefined;
+          return {
+            id: String(data.id || d.id),
+            studentId: String(data.studentId || ''),
+            studentName: String(data.studentName || ''),
+            quarter: (data.quarter as Quarter) || 'Q1',
+            action: data.action as PassLog['action'],
+            outAtMs: typeof data.outAtMs === 'number' ? data.outAtMs : null,
+            returnedAtMs: typeof data.returnedAtMs === 'number' ? data.returnedAtMs : null,
+            durationSec: typeof data.durationSec === 'number' ? data.durationSec : null,
+            recordedBy: String(data.recordedBy || ''),
+            createdAtMs: createdAt ? createdAt.toMillis() : undefined,
+          };
+        });
+        setPassLogs(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, logsPath);
+      },
+    );
+
+    return () => {
+      unsubStudents();
+      unsubLogs();
+    };
+  }, [isAuthorized, classroomExists, effectiveSectionId]);
+
+  // Live 1-second timer tick only while at least one student is currently out
+  const outStudents = useMemo(
+    () => students.filter((s) => s.isCurrentlyOut),
+    [students],
+  );
+
+  useEffect(() => {
+    if (outStudents.length === 0) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [outStudents.length]);
+
+  if (!isAuthorized) {
+    return <AuthGate user={user} authLoading={authLoading} />;
+  }
+
+  // Handlers
+  const handleInitializeDefault = async () => {
+    setIsInitializing(true);
+    try {
+      await seedDefaultClassroom(teacherEmail, false);
+      showToast('Initialized CHUH classroom periods & rosters!');
+    } finally {
+      setIsInitializing(false);
+    }
+  };
+
+  const handleImportBackupFile = async (file: File) => {
+    setIsInitializing(true);
+    try {
+      const text = await file.text();
+      let candidate: Record<string, unknown> | null = null;
+      if (text.trim().startsWith('{')) {
+        const parsed = JSON.parse(text) as { state?: Record<string, unknown> };
+        candidate = parsed.state || parsed;
+      } else {
+        const match = text.match(/const embeddedInitialState\s*=\s*(\{[\s\S]*?\});/);
+        if (match && match[1]) {
+          candidate = JSON.parse(match[1]) as Record<string, unknown>;
+        }
+      }
+      if (!candidate) {
+        showToast('No saved classroom backup found in that file.', 'error');
+        return;
+      }
+      const count = await importLegacyBackupIntoFirestore(candidate, teacherEmail);
+      showToast(`Imported ${count} students and pass counts into shared cloud sync!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to import backup file.', 'error');
+    } finally {
+      setIsInitializing(false);
+    }
+  };
+
+  const handleGenerateGroups = async () => {
+    if (!activeSection) return;
+    const presentStudents = students.filter((s) => s.present);
+    if (presentStudents.length === 0) {
+      showToast('No present students to group! Check attendance in Roster tab.', 'error');
+      return;
+    }
+
+    playShuffleSound();
+
+    const shuffled = [...presentStudents];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    const targetSize = Math.max(1, config.targetGroupSize);
+    const numGroups = config.forceExactGroupCount
+      ? Math.max(1, config.targetGroupCount)
+      : Math.min(12, Math.max(1, Math.ceil(shuffled.length / targetSize)));
+
+    const groups: GroupItem[] = Array.from({ length: numGroups }, (_, idx) => {
+      const colorKey = COLOR_PALETTE_ORDER[idx % COLOR_PALETTE_ORDER.length];
+      const colorObj = COLOR_DEFINITIONS[colorKey];
+      return {
+        id: `group_${Date.now()}_${idx}`,
+        name: `${colorObj.name} Group`,
+        colorKey,
+        studentIds: [],
+      };
+    });
+
+    if (config.remainderStrategy === 'extra' && !config.forceExactGroupCount) {
+      shuffled.forEach((st, idx) => {
+        const gIdx = Math.floor(idx / targetSize);
+        if (groups[gIdx]) groups[gIdx].studentIds.push(st.id);
+      });
+    } else {
+      const overflow: StudentRecord[] = [];
+      shuffled.forEach((st) => {
+        const available = groups.find((g) => g.studentIds.length < targetSize);
+        if (available) available.studentIds.push(st.id);
+        else overflow.push(st);
+      });
+      overflow.forEach((st, idx) => {
+        groups[idx % groups.length].studentIds.push(st.id);
+      });
+    }
+
+    await saveGeneratedGroups(activeSection.id, groups, teacherEmail);
+    void confetti({
+      particleCount: 50,
+      spread: 60,
+      origin: { y: 0.7 },
+      colors: ['#fbde40', '#ffffff', '#d97706'],
+    });
+    showToast(`Generated ${groups.length} color groups!`);
+  };
+
+  const handleUpdateGroups = async (nextGroups: GroupItem[]) => {
+    if (!activeSection) return;
+    await saveGeneratedGroups(activeSection.id, nextGroups, teacherEmail);
+  };
+
+  const handleUsePass = async (student: StudentRecord) => {
+    if (!activeSection) return;
+    await useStudentPass(activeSection.id, student, config.activeQuarter, teacherEmail);
+    showToast(`Issued ${config.activeQuarter} pass to ${student.name}`);
+  };
+
+  const handleMarkReturned = async (student: StudentRecord) => {
+    if (!activeSection) return;
+    const durationSec = await markStudentReturned(
+      activeSection.id,
+      student,
+      config.activeQuarter,
+      teacherEmail,
+    );
+    showToast(`${student.name} returned (${formatDurationFromSeconds(durationSec)})`);
+  };
+
+  const handleRefundPass = async (student: StudentRecord) => {
+    if (!activeSection) return;
+    await refundStudentPass(activeSection.id, student, config.activeQuarter, teacherEmail);
+    showToast(`Refunded 1 pass to ${student.name}`);
+  };
+
+  const handleResetQuarter = () => {
+    if (!activeSection) return;
+    setConfirmDialog({
+      title: `Reset ${config.activeQuarter} Restroom Passes?`,
+      message: `This will restore all students in "${activeSection.name}" back to 4 passes for ${config.activeQuarter} and clear any active restroom status.`,
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void resetQuarterPassesForSection(
+          activeSection.id,
+          students,
+          config.activeQuarter,
+          teacherEmail,
+        ).then(() => showToast(`Reset ${config.activeQuarter} passes for ${activeSection.name}`));
+      },
+    });
+  };
+
+  const handleExportFullYearCSV = async () => {
+    try {
+      let csv =
+        'Class Period,Student Name,Q1 Used,Q1 Left,Q2 Used,Q2 Left,Q3 Used,Q3 Left,Q4 Used,Q4 Left,Total Used\n';
+      for (const sec of sections) {
+        const snap = await getDocs(
+          query(
+            collection(db, 'classrooms', CLASSROOM_ID, 'sections', sec.id, 'students'),
+            orderBy('order', 'asc'),
+            limit(200),
+          ),
+        );
+        snap.docs.forEach((d) => {
+          const s = d.data();
+          const q1T = Number(s.q1Total ?? 4),
+            q1U = Number(s.q1Used ?? 0);
+          const q2T = Number(s.q2Total ?? 4),
+            q2U = Number(s.q2Used ?? 0);
+          const q3T = Number(s.q3Total ?? 4),
+            q3U = Number(s.q3Used ?? 0);
+          const q4T = Number(s.q4Total ?? 4),
+            q4U = Number(s.q4Used ?? 0);
+          const totalUsed = q1U + q2U + q3U + q4U;
+          csv += `"${sec.name.replace(/"/g, '""')}","${String(s.name || '').replace(/"/g, '""')}",${q1U},${Math.max(0, q1T - q1U)},${q2U},${Math.max(0, q2T - q2U)},${q3U},${Math.max(0, q3T - q3U)},${q4U},${Math.max(0, q4T - q4U)},${totalUsed}\n`;
+        });
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CHUH_Restroom_Passes_FullYear_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported Full-Year Q1–Q4 CSV!');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, `classrooms/${CLASSROOM_ID}/sections`);
+    }
+  };
+
+  const handleDownloadJSONBackup = async () => {
+    try {
+      const exportedSections = [];
+      for (const sec of sections) {
+        const snap = await getDocs(
+          query(
+            collection(db, 'classrooms', CLASSROOM_ID, 'sections', sec.id, 'students'),
+            orderBy('order', 'asc'),
+            limit(200),
+          ),
+        );
+        const roster = snap.docs.map((d) => d.data());
+        exportedSections.push({
+          id: sec.id,
+          name: sec.name,
+          generatedGroups: sec.generatedGroups,
+          roster,
+        });
+      }
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        app: 'CHUH Tiger Classroom Assistant',
+        state: {
+          activeQuarter: config.activeQuarter,
+          settings: {
+            targetGroupSize: config.targetGroupSize,
+            targetGroupCount: config.targetGroupCount,
+            remainderStrategy: config.remainderStrategy,
+            forceExactGroupCount: config.forceExactGroupCount,
+          },
+          sections: exportedSections,
+        },
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CHUH_Tiger_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded classroom backup (.json)');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, `classrooms/${CLASSROOM_ID}/sections`);
+    }
+  };
+
+  const historyStudent = historyStudentId
+    ? students.find((s) => s.id === historyStudentId) || null
+    : null;
+
+  // Loading state while Firestore resolves
+  if (!classroomLoaded) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl px-8 py-6 text-center space-y-2">
+          <div className="text-3xl">🐾</div>
+          <p className="text-sm font-semibold text-slate-300">Loading shared classroom...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // First-time classroom setup (explicit user action to seed or import Google Site backup)
+  if (!classroomExists) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-lg w-full bg-slate-900 border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-400 text-black flex items-center justify-center text-2xl">
+                🐾
+              </div>
+              <div>
+                <p className="text-xs font-bold text-amber-300">Welcome, {user?.email}</p>
+                <h1 className="text-xl font-black text-white">Initialize Shared Classroom</h1>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut(auth)}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl border border-slate-700"
+            >
+              Sign Out
+            </button>
+          </div>
+
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Your shared database is ready for both <span className="font-mono text-white">ky_baker@chuh.org</span>{' '}
+            and <span className="font-mono text-white">j_kravitz@chuh.org</span>. Load your preloaded
+            schedule (Periods 2, 3, 5, 6, 8) or import a backup from your previous Google Site.
+          </p>
+
+          <input
+            ref={initImportInputRef}
+            type="file"
+            accept=".json,.html,.htm"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleImportBackupFile(f);
+              e.target.value = '';
+            }}
+          />
+
+          <div className="space-y-3">
+            <button
+              type="button"
+              disabled={isInitializing}
+              onClick={() => void handleInitializeDefault()}
+              className="w-full py-3 px-5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-60 text-black font-black text-sm rounded-xl shadow-lg transition-all"
+            >
+              {isInitializing
+                ? 'Setting up shared rosters...'
+                : 'Load Preloaded Schedule (Periods 2, 3, 5, 6, 8)'}
+            </button>
+
+            <button
+              type="button"
+              disabled={isInitializing}
+              onClick={() => initImportInputRef.current?.click()}
+              className="w-full py-3 px-5 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-amber-300 font-extrabold text-sm rounded-xl border border-amber-500/30 flex items-center justify-center gap-2 transition-colors"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Import Existing Google Site Backup (.json / .html)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+      <div className="flex-1 flex flex-col max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8 space-y-5">
+        {/* Top Header */}
+        <header className="bg-slate-900/95 border border-amber-500/30 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-black flex items-center justify-center font-black text-3xl shadow-lg shrink-0">
+              🐾
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span className="font-bold text-amber-300">Heights High Tigers</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-300 font-semibold">Live Cloud Sync</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono truncate">{user?.email}</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
+                CHUH <span className="text-amber-400">Tiger</span> Classroom Assistant
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+            <div className="min-w-[200px] sm:min-w-[230px] flex-1 sm:flex-initial">
+              <label
+                htmlFor="sectionSelect"
+                className="block text-[11px] font-bold text-amber-400/80 mb-1"
+              >
+                Active Class Period
+              </label>
+              <div className="relative">
+                <select
+                  id="sectionSelect"
+                  value={activeSection?.id || ''}
+                  onChange={(e) => {
+                    setActiveSectionId(e.target.value);
+                    const nextSec = sections.find((s) => s.id === e.target.value);
+                    if (nextSec) showToast(`Switched class to "${nextSec.name}"`);
+                  }}
+                  className="w-full appearance-none bg-slate-950 border border-amber-500/40 text-amber-300 font-extrabold text-sm rounded-xl px-3.5 py-2.5 pr-8 focus:ring-2 focus:ring-amber-400 focus:outline-none cursor-pointer"
+                >
+                  {sections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      {sec.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-amber-400 pointer-events-none absolute right-2.5 top-3" />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-xs sm:text-sm rounded-xl border border-amber-500/30 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Pick Student</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setProjectorOpen(true)}
+                className="px-4 py-2.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 transition-all whitespace-nowrap"
+              >
+                <MonitorPlay className="w-4 h-4" />
+                <span>Projector View</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void signOut(auth)}
+                title="Sign out"
+                className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm rounded-xl border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Live Restroom Banner across all tabs */}
+        <LiveRestroomBanner
+          outStudents={outStudents}
+          nowMs={nowMs}
+          onMarkReturned={(s) => void handleMarkReturned(s)}
+        />
+
+        {/* Navigation Tabs */}
+        <nav className="flex items-center gap-2 border-b border-slate-800 pb-2.5 overflow-x-auto no-print">
+          {(
+            [
+              { id: 'groups', label: '🎨 Color Groups' },
+              {
+                id: 'restroom',
+                label: `🚻 Restroom Tracker (${config.activeQuarter})`,
+                count: outStudents.length,
+              },
+              { id: 'roster', label: '📋 Class Roster' },
+              { id: 'settings', label: '⚙️ Group Rules & Class Manager' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-5 py-2.5 text-sm rounded-xl transition-all flex items-center gap-2 whitespace-nowrap shrink-0 ${
+                activeTab === tab.id
+                  ? 'bg-amber-400 text-black font-black shadow-md'
+                  : 'font-extrabold text-slate-400 hover:text-amber-300'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {'count' in tab && tab.count > 0 && (
+                <span
+                  className={`px-2 py-0.5 text-[10px] font-black font-mono rounded-full ${
+                    activeTab === tab.id ? 'bg-black text-amber-300' : 'bg-amber-400 text-black'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        {/* Active Tab Content */}
+        <main>
+          {activeTab === 'groups' && (
+            <ColorGroupsTab
+              section={activeSection}
+              students={students}
+              onGenerateGroups={() => void handleGenerateGroups()}
+              onUpdateGroups={(next) => void handleUpdateGroups(next)}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'restroom' && (
+            <RestroomTrackerTab
+              section={activeSection}
+              students={students}
+              passLogs={passLogs}
+              activeQuarter={config.activeQuarter}
+              nowMs={nowMs}
+              onSwitchQuarter={(q) =>
+                void updateClassroomQuarter(q, teacherEmail).then(() =>
+                  showToast(`Switched Restroom Tracker to ${q}`),
+                )
+              }
+              onUsePass={(s) => void handleUsePass(s)}
+              onMarkReturned={(s) => void handleMarkReturned(s)}
+              onRefundPass={(s) => void handleRefundPass(s)}
+              onResetQuarter={handleResetQuarter}
+              onOpenHistory={(s) => setHistoryStudentId(s.id)}
+              onExportFullYearCSV={() => void handleExportFullYearCSV()}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'roster' && (
+            <RosterTab
+              section={activeSection}
+              students={students}
+              onAddStudents={(names) => {
+                if (!activeSection) return;
+                void addStudentsToSection(
+                  activeSection.id,
+                  names,
+                  students.length,
+                  teacherEmail,
+                ).then(() =>
+                  showToast(
+                    names.length === 1
+                      ? `Added ${names[0]} to ${activeSection.name}`
+                      : `Imported ${names.length} students into ${activeSection.name}`,
+                  ),
+                );
+              }}
+              onToggleAttendance={(s) => {
+                if (!activeSection) return;
+                void toggleStudentAttendance(activeSection.id, s.id, !s.present, teacherEmail);
+              }}
+              onDeleteStudent={(s) => {
+                if (!activeSection) return;
+                void deleteStudentFromSection(activeSection.id, s.id).then(() =>
+                  showToast(`Removed ${s.name} from roster`),
+                );
+              }}
+              onClearRoster={() => {
+                if (!activeSection || students.length === 0) return;
+                setConfirmDialog({
+                  title: 'Clear Active Roster?',
+                  message: `Remove all ${students.length} students from "${activeSection.name}"?`,
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    void clearSectionRoster(activeSection.id, teacherEmail).then(() =>
+                      showToast(`Cleared roster for ${activeSection.name}`),
+                    );
+                  },
+                });
+              }}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsTab
+              config={config}
+              sections={sections}
+              onUpdateSettings={(patch) => void updateClassroomSettings(patch, teacherEmail)}
+              onCreateSection={(name) =>
+                void createSection(name, sections.length, teacherEmail).then((newId) => {
+                  setActiveSectionId(newId);
+                  showToast(`Added class "${name}"`);
+                })
+              }
+              onOpenRenameSection={(sec) => setEditingSection(sec)}
+              onDeleteSection={(sec) => {
+                if (sections.length <= 1) {
+                  showToast('You must keep at least one class period!', 'error');
+                  return;
+                }
+                setConfirmDialog({
+                  title: 'Delete Class Section?',
+                  message: `Are you sure you want to delete "${sec.name}" and its roster?`,
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    void deleteSectionWithChildren(sec.id).then(() =>
+                      showToast('Class section removed'),
+                    );
+                  },
+                });
+              }}
+              onRestoreDefaults={() =>
+                setConfirmDialog({
+                  title: 'Restore Default Schedule & Rosters?',
+                  message:
+                    'This will restore Periods 2, 3, 5, 6, and 8 along with your preloaded student rosters.',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    void seedDefaultClassroom(teacherEmail, true).then(() => {
+                      setActiveSectionId('sec_p2');
+                      showToast('Restored default schedule and rosters!');
+                    });
+                  },
+                })
+              }
+              onClearAllRosters={() =>
+                setConfirmDialog({
+                  title: 'Clear All Rosters for New Year?',
+                  message:
+                    'This will remove all students and restroom logs across every class period while keeping your period names.',
+                  onConfirm: () => {
+                    setConfirmDialog(null);
+                    void clearAllRostersForNewYear(teacherEmail).then(() =>
+                      showToast('All rosters cleared for the new school year!'),
+                    );
+                  },
+                })
+              }
+              onDownloadJSONBackup={() => void handleDownloadJSONBackup()}
+              onImportBackupFile={(file) => void handleImportBackupFile(file)}
+              onExportFullYearCSV={() => void handleExportFullYearCSV()}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Overlays & Modals */}
+      <ProjectorOverlay
+        isOpen={projectorOpen}
+        onClose={() => setProjectorOpen(false)}
+        sections={sections}
+        activeSection={activeSection}
+        onSwitchSection={(id) => {
+          setActiveSectionId(id);
+          const sec = sections.find((s) => s.id === id);
+          if (sec) showToast(`Switched presentation to "${sec.name}"`);
+        }}
+        students={students}
+        config={config}
+        nowMs={nowMs}
+        onGenerateGroups={() => void handleGenerateGroups()}
+        onUpdateGroups={(next) => void handleUpdateGroups(next)}
+        onUpdateSettings={(patch) => void updateClassroomSettings(patch, teacherEmail)}
+        onUsePass={(s) => void handleUsePass(s)}
+        onMarkReturned={(s) => void handleMarkReturned(s)}
+        onToast={showToast}
+      />
+
+      <PassHistoryModal
+        student={historyStudent}
+        passLogs={passLogs}
+        onClose={() => setHistoryStudentId(null)}
+      />
+
+      <RandomPickerModal
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        students={students}
+        onToast={showToast}
+      />
+
+      <EditSectionModal
+        sectionName={editingSection ? editingSection.name : null}
+        onSave={(newName) => {
+          if (!editingSection) return;
+          const targetId = editingSection.id;
+          setEditingSection(null);
+          void renameSection(targetId, newName, teacherEmail).then(() =>
+            showToast(`Renamed class to "${newName}"`),
+          );
+        }}
+        onClose={() => setEditingSection(null)}
+      />
+
+      <ConfirmModal
+        isOpen={confirmDialog !== null}
+        title={confirmDialog?.title || ''}
+        message={confirmDialog?.message || ''}
+        onConfirm={() => confirmDialog?.onConfirm()}
+        onCancel={() => setConfirmDialog(null)}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-5 right-5 px-4 py-2.5 rounded-xl font-extrabold text-sm shadow-2xl z-[70] transition-all ${
+            toast.type === 'error'
+              ? 'bg-rose-600 border border-rose-400 text-white'
+              : 'bg-slate-900 border border-amber-400 text-amber-300'
+          }`}
+        >
+          {toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}

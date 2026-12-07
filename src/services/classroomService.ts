@@ -1,0 +1,694 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+  WriteBatch,
+} from 'firebase/firestore';
+import { CLASSROOM_ID, DEFAULT_TEACHER_SECTIONS } from '../constants';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  ClassroomConfig,
+  GroupItem,
+  Quarter,
+  RemainderStrategy,
+  StudentRecord,
+} from '../types';
+import { getQuarterPassStats, getQuarterUsedField, sanitizeFirestoreId } from '../utils/formatting';
+
+const classroomDocRef = () => doc(db, 'classrooms', CLASSROOM_ID);
+const sectionsColRef = () => collection(db, 'classrooms', CLASSROOM_ID, 'sections');
+const sectionDocRef = (sectionId: string) =>
+  doc(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId);
+const studentsColRef = (sectionId: string) =>
+  collection(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'students');
+const studentDocRef = (sectionId: string, studentId: string) =>
+  doc(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'students', studentId);
+const passLogsColRef = (sectionId: string) =>
+  collection(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'passLogs');
+const passLogDocRef = (sectionId: string, logId: string) =>
+  doc(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'passLogs', logId);
+
+function createUniqueId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+async function commitInChunks(operations: Array<(batch: WriteBatch) => void>): Promise<void> {
+  const CHUNK_SIZE = 400;
+  for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    const slice = operations.slice(i, i + CHUNK_SIZE);
+    slice.forEach((op) => op(batch));
+    await batch.commit();
+  }
+}
+
+export async function seedDefaultClassroom(email: string, resetExisting = false): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}`;
+  try {
+    if (resetExisting) {
+      await wipeAllSectionsAndChildren();
+    }
+
+    const ops: Array<(batch: WriteBatch) => void> = [];
+
+    ops.push((batch) => {
+      batch.set(classroomDocRef(), {
+        title: 'CHUH Tiger Classroom Assistant',
+        activeQuarter: 'Q1',
+        targetGroupSize: 4,
+        targetGroupCount: 4,
+        remainderStrategy: 'distribute',
+        forceExactGroupCount: true,
+        seeded: true,
+        updatedAt: serverTimestamp(),
+        updatedByEmail: email,
+      });
+    });
+
+    DEFAULT_TEACHER_SECTIONS.forEach((sec) => {
+      ops.push((batch) => {
+        batch.set(sectionDocRef(sec.id), {
+          id: sec.id,
+          name: sec.name,
+          order: sec.order,
+          generatedGroups: [],
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        });
+      });
+
+      sec.students.forEach((st, idx) => {
+        ops.push((batch) => {
+          batch.set(studentDocRef(sec.id, st.id), {
+            id: st.id,
+            name: st.name,
+            order: idx,
+            present: true,
+            isCurrentlyOut: false,
+            outAtMs: null,
+            q1Total: 4,
+            q1Used: 0,
+            q2Total: 4,
+            q2Used: 0,
+            q3Total: 4,
+            q3Used: 0,
+            q4Total: 4,
+            q4Used: 0,
+            updatedAt: serverTimestamp(),
+            updatedByEmail: email,
+          });
+        });
+      });
+    });
+
+    await commitInChunks(ops);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+async function wipeAllSectionsAndChildren(): Promise<void> {
+  const secSnap = await getDocs(query(sectionsColRef(), limit(50)));
+  const deleteOps: Array<(batch: WriteBatch) => void> = [];
+
+  for (const secDoc of secSnap.docs) {
+    const secId = secDoc.id;
+    const studentsSnap = await getDocs(query(studentsColRef(secId), limit(500)));
+    studentsSnap.docs.forEach((stDoc) => {
+      deleteOps.push((batch) => batch.delete(stDoc.ref));
+    });
+
+    const logsSnap = await getDocs(query(passLogsColRef(secId), limit(500)));
+    logsSnap.docs.forEach((logDoc) => {
+      deleteOps.push((batch) => batch.delete(logDoc.ref));
+    });
+
+    deleteOps.push((batch) => batch.delete(secDoc.ref));
+  }
+
+  if (deleteOps.length > 0) {
+    await commitInChunks(deleteOps);
+  }
+}
+
+export async function updateClassroomQuarter(quarter: Quarter, email: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}`;
+  try {
+    await updateDoc(classroomDocRef(), {
+      activeQuarter: quarter,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateClassroomSettings(
+  patch: Partial<
+    Pick<
+      ClassroomConfig,
+      'targetGroupSize' | 'targetGroupCount' | 'remainderStrategy' | 'forceExactGroupCount'
+    >
+  >,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}`;
+  try {
+    await updateDoc(classroomDocRef(), {
+      ...patch,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createSection(name: string, order: number, email: string): Promise<string> {
+  const sectionId = createUniqueId('sec');
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(sectionDocRef(sectionId), {
+      id: sectionId,
+      name: name.trim().slice(0, 100),
+      order,
+      generatedGroups: [],
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    await batch.commit();
+    return sectionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function renameSection(sectionId: string, name: string, email: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
+  try {
+    await updateDoc(sectionDocRef(sectionId), {
+      name: name.trim().slice(0, 100),
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteSectionWithChildren(sectionId: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
+  try {
+    const deleteOps: Array<(batch: WriteBatch) => void> = [];
+    const studentsSnap = await getDocs(query(studentsColRef(sectionId), limit(500)));
+    studentsSnap.docs.forEach((d) => deleteOps.push((batch) => batch.delete(d.ref)));
+    const logsSnap = await getDocs(query(passLogsColRef(sectionId), limit(500)));
+    logsSnap.docs.forEach((d) => deleteOps.push((batch) => batch.delete(d.ref)));
+    deleteOps.push((batch) => batch.delete(sectionDocRef(sectionId)));
+    await commitInChunks(deleteOps);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function saveGeneratedGroups(
+  sectionId: string,
+  generatedGroups: GroupItem[],
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
+  try {
+    const safeGroups = generatedGroups.slice(0, 12).map((g) => ({
+      id: sanitizeFirestoreId(g.id, 'grp'),
+      name: g.name.slice(0, 60),
+      colorKey: g.colorKey,
+      studentIds: g.studentIds.slice(0, 60),
+    }));
+    await updateDoc(sectionDocRef(sectionId), {
+      generatedGroups: safeGroups,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function addStudentsToSection(
+  sectionId: string,
+  names: string[],
+  startingOrder: number,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students`;
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = [];
+    names.forEach((rawName, idx) => {
+      const cleanName = rawName.trim().slice(0, 80);
+      if (!cleanName) return;
+      const studentId = createUniqueId(`st_${idx}`);
+      ops.push((batch) => {
+        batch.set(studentDocRef(sectionId, studentId), {
+          id: studentId,
+          name: cleanName,
+          order: startingOrder + idx,
+          present: true,
+          isCurrentlyOut: false,
+          outAtMs: null,
+          q1Total: 4,
+          q1Used: 0,
+          q2Total: 4,
+          q2Used: 0,
+          q3Total: 4,
+          q3Used: 0,
+          q4Total: 4,
+          q4Used: 0,
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        });
+      });
+    });
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function toggleStudentAttendance(
+  sectionId: string,
+  studentId: string,
+  present: boolean,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${studentId}`;
+  try {
+    await updateDoc(studentDocRef(sectionId, studentId), {
+      present,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStudentFromSection(
+  sectionId: string,
+  studentId: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${studentId}`;
+  try {
+    await deleteDoc(studentDocRef(sectionId, studentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearSectionRoster(sectionId: string, email: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students`;
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = [];
+    const studentsSnap = await getDocs(query(studentsColRef(sectionId), limit(500)));
+    studentsSnap.docs.forEach((d) => ops.push((batch) => batch.delete(d.ref)));
+    ops.push((batch) =>
+      batch.update(sectionDocRef(sectionId), {
+        generatedGroups: [],
+        updatedAt: serverTimestamp(),
+        updatedByEmail: email,
+      }),
+    );
+    await commitInChunks(ops);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearAllRostersForNewYear(email: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections`;
+  try {
+    const secSnap = await getDocs(query(sectionsColRef(), limit(50)));
+    const ops: Array<(batch: WriteBatch) => void> = [];
+    for (const secDoc of secSnap.docs) {
+      const secId = secDoc.id;
+      const studentsSnap = await getDocs(query(studentsColRef(secId), limit(500)));
+      studentsSnap.docs.forEach((d) => ops.push((batch) => batch.delete(d.ref)));
+      const logsSnap = await getDocs(query(passLogsColRef(secId), limit(500)));
+      logsSnap.docs.forEach((d) => ops.push((batch) => batch.delete(d.ref)));
+      ops.push((batch) =>
+        batch.update(secDoc.ref, {
+          generatedGroups: [],
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        }),
+      );
+    }
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function useStudentPass(
+  sectionId: string,
+  student: StudentRecord,
+  quarter: Quarter,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${student.id}`;
+  try {
+    const stats = getQuarterPassStats(student, quarter);
+    if (student.isCurrentlyOut || stats.used >= stats.total) return;
+
+    const nowMs = Date.now();
+    const usedField = getQuarterUsedField(quarter);
+    const logId = createUniqueId('log');
+
+    const batch = writeBatch(db);
+    batch.update(studentDocRef(sectionId, student.id), {
+      isCurrentlyOut: true,
+      outAtMs: nowMs,
+      [usedField]: stats.used + 1,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    batch.set(passLogDocRef(sectionId, logId), {
+      id: logId,
+      studentId: student.id,
+      studentName: student.name,
+      quarter,
+      action: 'Used Pass',
+      outAtMs: nowMs,
+      returnedAtMs: null,
+      durationSec: null,
+      recordedBy: email,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function markStudentReturned(
+  sectionId: string,
+  student: StudentRecord,
+  quarter: Quarter,
+  email: string,
+): Promise<number> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${student.id}`;
+  try {
+    const nowMs = Date.now();
+    const durationSec =
+      student.outAtMs && student.outAtMs > 0
+        ? Math.min(86400, Math.max(0, Math.round((nowMs - student.outAtMs) / 1000)))
+        : 0;
+    const logId = createUniqueId('log');
+
+    const batch = writeBatch(db);
+    batch.update(studentDocRef(sectionId, student.id), {
+      isCurrentlyOut: false,
+      outAtMs: null,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    batch.set(passLogDocRef(sectionId, logId), {
+      id: logId,
+      studentId: student.id,
+      studentName: student.name,
+      quarter,
+      action: 'Returned',
+      outAtMs: student.outAtMs ?? nowMs,
+      returnedAtMs: nowMs,
+      durationSec,
+      recordedBy: email,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return durationSec;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function refundStudentPass(
+  sectionId: string,
+  student: StudentRecord,
+  quarter: Quarter,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students/${student.id}`;
+  try {
+    const stats = getQuarterPassStats(student, quarter);
+    if (stats.used <= 0) return;
+
+    const usedField = getQuarterUsedField(quarter);
+    const logId = createUniqueId('log');
+
+    const batch = writeBatch(db);
+    batch.update(studentDocRef(sectionId, student.id), {
+      [usedField]: stats.used - 1,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    batch.set(passLogDocRef(sectionId, logId), {
+      id: logId,
+      studentId: student.id,
+      studentName: student.name,
+      quarter,
+      action: 'Refunded (+1 Pass)',
+      outAtMs: Date.now(),
+      returnedAtMs: null,
+      durationSec: null,
+      recordedBy: email,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetQuarterPassesForSection(
+  sectionId: string,
+  students: StudentRecord[],
+  quarter: Quarter,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/students`;
+  try {
+    const usedField = getQuarterUsedField(quarter);
+    const ops: Array<(batch: WriteBatch) => void> = [];
+
+    students.forEach((student) => {
+      ops.push((batch) => {
+        batch.update(studentDocRef(sectionId, student.id), {
+          [usedField]: 0,
+          isCurrentlyOut: false,
+          outAtMs: null,
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        });
+      });
+    });
+
+    const logId = createUniqueId('reset');
+    ops.push((batch) => {
+      batch.set(passLogDocRef(sectionId, logId), {
+        id: logId,
+        studentId: 'quarter_reset',
+        studentName: 'All Students',
+        quarter,
+        action: 'Quarter Reset',
+        outAtMs: Date.now(),
+        returnedAtMs: null,
+        durationSec: null,
+        recordedBy: email,
+        createdAt: serverTimestamp(),
+      });
+    });
+
+    await commitInChunks(ops);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+interface LegacyStudentShape {
+  id?: string;
+  name?: string;
+  present?: boolean;
+  isCurrentlyOut?: boolean;
+  outAt?: number | null;
+  outAtMs?: number | null;
+  passes?: Record<
+    string,
+    {
+      total?: number;
+      used?: number;
+    }
+  >;
+  q1Total?: number;
+  q1Used?: number;
+  q2Total?: number;
+  q2Used?: number;
+  q3Total?: number;
+  q3Used?: number;
+  q4Total?: number;
+  q4Used?: number;
+}
+
+interface LegacySectionShape {
+  id?: string;
+  name?: string;
+  roster?: LegacyStudentShape[];
+  generatedGroups?: Array<{
+    id?: string;
+    name?: string;
+    colorKey?: string;
+    students?: Array<{ id?: string }>;
+    studentIds?: string[];
+  }>;
+}
+
+interface LegacyBackupShape {
+  activeQuarter?: string;
+  sections?: LegacySectionShape[];
+  settings?: {
+    targetGroupSize?: number;
+    targetGroupCount?: number;
+    remainderStrategy?: RemainderStrategy;
+    forceExactGroupCount?: boolean;
+  };
+}
+
+export async function importLegacyBackupIntoFirestore(
+  rawState: LegacyBackupShape,
+  email: string,
+): Promise<number> {
+  const path = `classrooms/${CLASSROOM_ID}`;
+  if (!rawState || !Array.isArray(rawState.sections) || rawState.sections.length === 0) {
+    throw new Error('Backup file does not contain any valid class sections.');
+  }
+
+  try {
+    await wipeAllSectionsAndChildren();
+    const ops: Array<(batch: WriteBatch) => void> = [];
+
+    const activeQuarter: Quarter =
+      rawState.activeQuarter === 'Q2' ||
+      rawState.activeQuarter === 'Q3' ||
+      rawState.activeQuarter === 'Q4'
+        ? rawState.activeQuarter
+        : 'Q1';
+
+    ops.push((batch) => {
+      batch.set(classroomDocRef(), {
+        title: 'CHUH Tiger Classroom Assistant',
+        activeQuarter,
+        targetGroupSize: Math.min(20, Math.max(1, Number(rawState.settings?.targetGroupSize) || 4)),
+        targetGroupCount: Math.min(12, Math.max(1, Number(rawState.settings?.targetGroupCount) || 4)),
+        remainderStrategy: rawState.settings?.remainderStrategy === 'extra' ? 'extra' : 'distribute',
+        forceExactGroupCount: rawState.settings?.forceExactGroupCount !== false,
+        seeded: true,
+        updatedAt: serverTimestamp(),
+        updatedByEmail: email,
+      });
+    });
+
+    let importedStudents = 0;
+
+    rawState.sections.forEach((sec, secIdx) => {
+      const secId = sanitizeFirestoreId(sec.id || `sec_${secIdx}`, `sec_${secIdx}`);
+      const safeGroups = (sec.generatedGroups || []).slice(0, 12).map((g, gIdx) => {
+        const colorKey =
+          g.colorKey === 'red' ||
+          g.colorKey === 'orange' ||
+          g.colorKey === 'blue' ||
+          g.colorKey === 'yellow' ||
+          g.colorKey === 'green' ||
+          g.colorKey === 'purple'
+            ? g.colorKey
+            : 'red';
+        const studentIds = Array.isArray(g.studentIds)
+          ? g.studentIds
+          : Array.isArray(g.students)
+            ? g.students
+                .map((st) => sanitizeFirestoreId(st.id || '', 'st'))
+                .filter(Boolean)
+            : [];
+        return {
+          id: sanitizeFirestoreId(g.id || `grp_${gIdx}`, `grp_${gIdx}`),
+          name: (g.name || 'Group').slice(0, 60),
+          colorKey,
+          studentIds: studentIds.slice(0, 60),
+        };
+      });
+
+      ops.push((batch) => {
+        batch.set(sectionDocRef(secId), {
+          id: secId,
+          name: (sec.name || `Class ${secIdx + 1}`).slice(0, 100),
+          order: secIdx,
+          generatedGroups: safeGroups,
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        });
+      });
+
+      (sec.roster || []).forEach((st, stIdx) => {
+        const stId = sanitizeFirestoreId(st.id || `st_${secIdx}_${stIdx}`, `st_${stIdx}`);
+        const q1Total = Math.min(20, Math.max(1, st.q1Total ?? st.passes?.Q1?.total ?? 4));
+        const q2Total = Math.min(20, Math.max(1, st.q2Total ?? st.passes?.Q2?.total ?? 4));
+        const q3Total = Math.min(20, Math.max(1, st.q3Total ?? st.passes?.Q3?.total ?? 4));
+        const q4Total = Math.min(20, Math.max(1, st.q4Total ?? st.passes?.Q4?.total ?? 4));
+
+        const q1Used = Math.min(q1Total, Math.max(0, st.q1Used ?? st.passes?.Q1?.used ?? 0));
+        const q2Used = Math.min(q2Total, Math.max(0, st.q2Used ?? st.passes?.Q2?.used ?? 0));
+        const q3Used = Math.min(q3Total, Math.max(0, st.q3Used ?? st.passes?.Q3?.used ?? 0));
+        const q4Used = Math.min(q4Total, Math.max(0, st.q4Used ?? st.passes?.Q4?.used ?? 0));
+
+        const isOut = Boolean(st.isCurrentlyOut);
+        const outAtMs = isOut ? Number(st.outAtMs ?? st.outAt ?? Date.now()) : null;
+
+        importedStudents++;
+        ops.push((batch) => {
+          batch.set(studentDocRef(secId, stId), {
+            id: stId,
+            name: (st.name || `Student ${stIdx + 1}`).slice(0, 80),
+            order: stIdx,
+            present: st.present !== false,
+            isCurrentlyOut: isOut,
+            outAtMs,
+            q1Total,
+            q1Used,
+            q2Total,
+            q2Used,
+            q3Total,
+            q3Used,
+            q4Total,
+            q4Used,
+            updatedAt: serverTimestamp(),
+            updatedByEmail: email,
+          });
+        });
+      });
+    });
+
+    await commitInChunks(ops);
+    return importedStudents;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
