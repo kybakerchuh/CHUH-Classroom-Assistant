@@ -61,7 +61,6 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<RestroomFilter>('all');
-  const [selectedQueueStudentId, setSelectedQueueStudentId] = useState('');
 
   let totalUsedInQuarter = 0;
   let currentlyOutCount = 0;
@@ -86,20 +85,6 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
     queuedStudents.forEach((s, idx) => map.set(s.id, idx + 1));
     return map;
   }, [queuedStudents]);
-
-  const queueEligibleStudents = useMemo(
-    () =>
-      students
-        .filter((s) => !s.isCurrentlyOut && !s.noPass && s.queuedAtMs === null)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [students],
-  );
-
-  const effectiveQueueCandidateId = queueEligibleStudents.some(
-    (s) => s.id === selectedQueueStudentId,
-  )
-    ? selectedQueueStudentId
-    : queueEligibleStudents[0]?.id || '';
 
   const filteredStudents = students.filter((s) => {
     const st = getQuarterPassStats(s, activeQuarter);
@@ -240,39 +225,6 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {queueEligibleStudents.length > 0 && (
-              <div className="flex items-center gap-2 flex-1 sm:flex-initial">
-                <select
-                  aria-label="Add student to restroom line"
-                  value={effectiveQueueCandidateId}
-                  onChange={(e) => setSelectedQueueStudentId(e.target.value)}
-                  className="bg-black border border-neutral-700 text-white font-bold text-sm rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-yellow-400 focus:outline-none min-w-[190px]"
-                >
-                  {queueEligibleStudents.map((st) => {
-                    const qStats = getQuarterPassStats(st, activeQuarter);
-                    return (
-                      <option key={st.id} value={st.id}>
-                        {st.name} ({qStats.remaining}/{qStats.total} left)
-                      </option>
-                    );
-                  })}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const candidate = queueEligibleStudents.find(
-                      (s) => s.id === effectiveQueueCandidateId,
-                    );
-                    if (candidate) onToggleQueue(candidate);
-                  }}
-                  className="px-4 py-2.5 bg-yellow-400 hover:bg-yellow-300 text-black font-black text-sm rounded-xl flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                  <span>Add to Line</span>
-                </button>
-              </div>
-            )}
-
             {queuedStudents.length > 0 && (
               <button
                 type="button"
@@ -288,8 +240,9 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
         {queuedStudents.length === 0 ? (
           <div className="bg-black border border-neutral-800 rounded-xl px-4 py-4 text-sm text-neutral-400 flex flex-wrap items-center justify-between gap-2">
             <span>
-              No students currently waiting in line. Use &ldquo;Add to Line&rdquo; above or click{' '}
-              <strong className="text-yellow-300">+ Line</strong> on any student card below.
+              No students currently waiting in line. Click{' '}
+              <strong className="text-yellow-300">+ Line</strong> next to any student&apos;s name
+              below to add them.
             </span>
           </div>
         ) : (
@@ -479,8 +432,8 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                         : 'border-neutral-800'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0">
+                <div className="flex items-start justify-between gap-2.5 flex-wrap">
+                  <div className="min-w-[120px] flex-1">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <h3 className="font-black text-xl sm:text-2xl tracking-tight text-white truncate">
                         {s.name}
@@ -520,7 +473,9 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                     >
                       {s.noPass ? (
                         <span>
-                          On No Pass List · <span className="font-mono tabular-nums">{qStats.remaining}</span>/{qStats.total} left
+                          On No Pass List ·{' '}
+                          <span className="font-mono tabular-nums">{qStats.remaining}</span>/
+                          {qStats.total} left
                         </span>
                       ) : (
                         <>
@@ -532,7 +487,31 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    {!s.isCurrentlyOut && (
+                      <button
+                        type="button"
+                        disabled={s.noPass}
+                        onClick={() => onToggleQueue(s)}
+                        title={
+                          s.noPass
+                            ? 'Student is on the No Pass list'
+                            : queuePos
+                              ? 'Remove from Next Up line'
+                              : 'Add to Next Up line'
+                        }
+                        className={`px-2.5 py-1.5 font-bold text-xs rounded-lg border flex items-center gap-1 transition-colors whitespace-nowrap ${
+                          s.noPass
+                            ? 'bg-neutral-950 text-neutral-600 border-neutral-800 cursor-not-allowed'
+                            : queuePos
+                              ? 'bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 border-yellow-400/60'
+                              : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-neutral-700'
+                        }`}
+                      >
+                        {!queuePos && <Plus className="w-3.5 h-3.5" />}
+                        <span>{queuePos ? `In Line #${queuePos}` : 'Line'}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onToggleNoPass(s)}
@@ -577,7 +556,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   {s.isCurrentlyOut ? (
                     <button
                       type="button"
@@ -591,7 +570,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                       type="button"
                       disabled={s.noPass || qStats.remaining === 0}
                       onClick={() => onUsePass(s)}
-                      className={`flex-1 py-3 px-3.5 font-black text-sm rounded-xl transition-all whitespace-nowrap ${
+                      className={`flex-1 py-3 px-4 font-black text-sm rounded-xl transition-all whitespace-nowrap ${
                         s.noPass
                           ? 'bg-rose-950/60 text-rose-300/70 border border-rose-500/30 cursor-not-allowed'
                           : qStats.remaining === 0
@@ -607,36 +586,12 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                     </button>
                   )}
 
-                  {!s.isCurrentlyOut && (
-                    <button
-                      type="button"
-                      disabled={s.noPass}
-                      onClick={() => onToggleQueue(s)}
-                      title={
-                        s.noPass
-                          ? 'Student is on the No Pass list'
-                          : queuePos
-                            ? 'Remove from Next Up line'
-                            : 'Add to Next Up line'
-                      }
-                      className={`px-3 py-3 font-extrabold text-sm rounded-xl border transition-all whitespace-nowrap ${
-                        s.noPass
-                          ? 'bg-neutral-950 text-neutral-600 border-neutral-800 cursor-not-allowed'
-                          : queuePos
-                            ? 'bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 border-yellow-400/60'
-                            : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-neutral-700'
-                      }`}
-                    >
-                      {queuePos ? `In Line #${queuePos}` : '+ Line'}
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     disabled={qStats.used <= 0}
                     onClick={() => onRefundPass(s)}
                     title="Refund 1 Pass"
-                    className={`px-3 py-3 font-extrabold text-sm rounded-xl border transition-all whitespace-nowrap ${
+                    className={`px-4 py-3 font-extrabold text-sm rounded-xl border transition-all whitespace-nowrap ${
                       qStats.used <= 0
                         ? 'bg-neutral-950 text-neutral-600 border-neutral-800 cursor-not-allowed'
                         : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-neutral-700'
