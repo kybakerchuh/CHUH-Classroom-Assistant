@@ -136,7 +136,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           particleCount: 70,
           spread: 90,
           origin: { y: 0.5 },
-          colors: ['#fbde40', '#ffffff', '#d97706'],
+          colors: ['#facc15', '#ffffff', '#eab308'],
         });
       } else {
         speed += 12;
@@ -215,21 +215,23 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 bg-slate-950 text-white z-50 overflow-hidden flex flex-col p-3 sm:p-5 select-none h-screen w-screen">
+    <div className="fixed inset-0 bg-black text-white z-50 overflow-hidden flex flex-col p-3 sm:p-5 select-none h-screen w-screen">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between border-b border-amber-500/30 pb-2.5 mb-2 gap-2 shrink-0">
+      <div className="flex flex-wrap items-center justify-between border-b border-yellow-400/35 pb-2.5 mb-2 gap-2 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-amber-400 text-black flex items-center justify-center font-black text-base shadow-md">
-            🐾
-          </div>
+          <img
+            src="./assets/aistudio/images_8270e23a.jpg"
+            alt="Heights Tigers logo"
+            className="w-9 h-9 rounded-full object-cover bg-white ring-2 ring-yellow-400 shadow-md shrink-0"
+          />
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-amber-300 hidden md:inline">
+            <span className="text-xs font-bold text-yellow-400 hidden md:inline">
               Heights High Whiteboard
             </span>
             <select
               value={activeSection?.id || ''}
               onChange={(e) => onSwitchSection(e.target.value)}
-              className="bg-slate-900 border border-amber-400/50 text-amber-300 font-black text-xs sm:text-sm px-3 py-1 rounded-xl cursor-pointer focus:ring-2 focus:ring-amber-400 focus:outline-none"
+              className="bg-neutral-950 border border-yellow-400/50 text-yellow-300 font-black text-xs sm:text-sm px-3 py-1 rounded-xl cursor-pointer focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             >
               {sections.map((sec) => (
                 <option key={sec.id} value={sec.id}>
@@ -245,7 +247,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             type="button"
             onClick={handleSpotlightSpin}
             disabled={isSpinning}
-            className="px-3 py-1.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="px-3 py-1.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span>🐅 Spotlight Student</span>
           </button>
@@ -253,7 +255,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => setShowRestroomModal(true)}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-xs rounded-xl border border-amber-500/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs rounded-xl border border-yellow-400/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
           >
             <span>🚻 Restroom Pass</span>
           </button>
@@ -261,7 +263,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => setShowGroupingModal(true)}
-            className="px-3 py-1.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="px-3 py-1.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span>🎨 Group Students</span>
           </button>
@@ -269,7 +271,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => setShowTimerModal(true)}
-            className="px-3 py-1.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="px-3 py-1.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span>⏱️ Timer</span>
           </button>
@@ -281,9 +283,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               setSpotlightWinner(null);
               onGenerateGroups();
             }}
-            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-xs rounded-xl border border-amber-500/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs rounded-xl border border-yellow-400/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+            <RefreshCw className="w-3.5 h-3.5 text-yellow-400" />
             <span>Reshuffle</span>
           </button>
 
@@ -291,7 +293,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             type="button"
             onClick={onClose}
             title="Exit Presentation Mode"
-            className="p-1.5 text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-xl border border-slate-700 transition-colors"
+            className="p-1.5 text-neutral-400 hover:text-white bg-neutral-900 hover:bg-neutral-800 rounded-xl border border-neutral-700 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -306,20 +308,20 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       />
 
       {(isSpinning || spotlightWinner) && (
-        <div className="mb-2 bg-slate-900/90 border-2 border-amber-400/80 rounded-2xl py-2 px-4 text-center shadow-lg shrink-0">
+        <div className="mb-2 bg-neutral-950 border-2 border-yellow-400/80 rounded-2xl py-2 px-4 text-center shadow-lg shrink-0">
           {isSpinning ? (
-            <span className="animate-pulse text-amber-300 font-black text-xs sm:text-sm">
+            <span className="animate-pulse text-yellow-300 font-black text-xs sm:text-sm">
               🐅 Spinning Tiger Spotlight...
             </span>
           ) : (
             spotlightWinner && (
-              <div className="flex flex-wrap items-center justify-center gap-2 text-amber-300 font-black text-sm sm:text-base animate-popIn">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-yellow-300 font-black text-sm sm:text-base animate-popIn">
                 <span>🏆 Tiger Spotlight Winner:</span>
-                <span className="bg-amber-400 text-black px-3 py-1 rounded-xl font-black text-base shadow-lg shadow-amber-400/30">
-                  🐾 {spotlightWinner.name}
+                <span className="bg-yellow-400 text-black px-3 py-1 rounded-xl font-black text-base shadow-lg shadow-yellow-400/30">
+                  {spotlightWinner.name}
                 </span>
-                <span className="text-xs sm:text-sm text-slate-300">
-                  in <strong className="text-amber-400">{spotlightWinner.groupName}</strong>
+                <span className="text-xs sm:text-sm text-neutral-300">
+                  in <strong className="text-yellow-400">{spotlightWinner.groupName}</strong>
                 </span>
               </div>
             )
@@ -328,18 +330,18 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       )}
 
       {showTimerBanner && (
-        <div className="mb-2 bg-slate-900 border-2 border-amber-400 rounded-2xl p-2.5 sm:p-3 shadow-xl flex items-center justify-between gap-4 shrink-0">
+        <div className="mb-2 bg-neutral-950 border-2 border-yellow-400 rounded-2xl p-2.5 sm:p-3 shadow-xl flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-400 text-black flex items-center justify-center font-black text-xl shadow-md">
+            <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black text-xl shadow-md">
               ⏱️
             </div>
             <div>
-              <span className="text-[10px] font-black tracking-wider text-amber-400/80 block">
+              <span className="text-[10px] font-black tracking-wider text-yellow-400/85 block">
                 Classroom Timer
               </span>
               <span
                 className={`font-mono font-black text-3xl sm:text-4xl leading-none tracking-wider ${
-                  timerRemainingSec === 0 ? 'animate-pulse text-rose-400' : 'text-amber-300'
+                  timerRemainingSec === 0 ? 'animate-pulse text-rose-400' : 'text-yellow-300'
                 }`}
               >
                 {timerFormatted}
@@ -348,9 +350,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           </div>
 
           <div className="flex-1 max-w-xs sm:max-w-md hidden md:block">
-            <div className="w-full bg-slate-950 rounded-full h-3 border border-slate-800 overflow-hidden">
+            <div className="w-full bg-black rounded-full h-3 border border-neutral-800 overflow-hidden">
               <div
-                className="bg-gradient-to-r from-amber-400 to-amber-500 h-full transition-all duration-1000"
+                className="bg-gradient-to-r from-yellow-300 to-yellow-400 h-full transition-all duration-1000"
                 style={{ width: `${timerPct}%` }}
               />
             </div>
@@ -362,7 +364,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               onClick={() => timerRemainingSec > 0 && setIsTimerRunning((r) => !r)}
               className={`px-3 py-1.5 font-extrabold text-xs rounded-xl transition-all ${
                 isTimerRunning
-                  ? 'bg-amber-400 hover:bg-amber-300 text-black'
+                  ? 'bg-yellow-400 hover:bg-yellow-300 text-black'
                   : 'bg-emerald-500 hover:bg-emerald-400 text-black'
               }`}
             >
@@ -374,7 +376,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 setTimerTotalSec((t) => t + 60);
                 setTimerRemainingSec((r) => r + 60);
               }}
-              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs rounded-xl border border-amber-500/30 transition-all"
+              className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-bold text-xs rounded-xl border border-yellow-400/35 transition-all"
             >
               +1 Min
             </button>
@@ -384,7 +386,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 setTimerRemainingSec(timerTotalSec);
                 setIsTimerRunning(true);
               }}
-              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl border border-slate-700 transition-all"
+              className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 font-bold text-xs rounded-xl border border-neutral-700 transition-all"
             >
               Reset
             </button>
@@ -394,7 +396,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 setIsTimerRunning(false);
                 setShowTimerBanner(false);
               }}
-              className="p-1.5 text-slate-400 hover:text-white transition-colors"
+              className="p-1.5 text-neutral-400 hover:text-white transition-colors"
               title="Close Timer Banner"
             >
               <X className="w-4 h-4" />
@@ -405,7 +407,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
 
       {/* Groups Grid */}
       {groups.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-slate-500 font-extrabold text-xl">
+        <div className="flex-1 flex items-center justify-center text-neutral-500 font-extrabold text-xl">
           No groups generated yet. Click Reshuffle above!
         </div>
       ) : (
@@ -432,8 +434,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   e.preventDefault();
                   handleDropStudent(groupIdx);
                 }}
-                className={`bg-slate-900 border-2 ${color.cardBorder} rounded-2xl p-2.5 sm:p-3 flex flex-col shadow-2xl overflow-hidden h-full min-h-0 transition-all ${
-                  dragOverIdx === groupIdx ? 'ring-4 ring-amber-400' : ''
+                className={`bg-neutral-950 border-2 ${color.cardBorder} rounded-2xl p-2.5 sm:p-3 flex flex-col shadow-2xl overflow-hidden h-full min-h-0 transition-all ${
+                  dragOverIdx === groupIdx ? 'ring-4 ring-yellow-400' : ''
                 } ${isGroupWinner ? 'spotlight-group-winner' : ''}`}
               >
                 <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2 shrink-0">
@@ -454,7 +456,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
 
                 <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto p-1">
                   {resolvedStudents.length === 0 ? (
-                    <div className="text-[11px] text-slate-500 italic text-center py-6">
+                    <div className="text-[11px] text-neutral-500 italic text-center py-6">
                       Drag students here
                     </div>
                   ) : (
@@ -466,9 +468,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                           key={`${student.id}_${sIdx}`}
                           draggable
                           onDragStart={() => setDragInfo({ groupIdx, studentIdx: sIdx })}
-                          className={`p-1.5 sm:p-2 bg-slate-950/80 rounded-xl border border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing hover:border-amber-400 transition-all group/item ${
+                          className={`p-1.5 sm:p-2 bg-black rounded-xl border border-white/10 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item ${
                             isWinner ? 'spotlight-winner animate-tigerGlow' : ''
-                          } ${isSpinHighlight ? 'ring-2 ring-amber-300 bg-amber-400 text-black' : ''}`}
+                          } ${isSpinHighlight ? 'ring-2 ring-yellow-300 bg-yellow-400 text-black' : ''}`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <div className={`w-2 h-2 rounded-full ${color.badgeBg} shrink-0`} />
@@ -484,7 +486,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                             type="button"
                             onClick={() => handleRemoveStudent(groupIdx, sIdx)}
                             title="Remove"
-                            className="opacity-0 group-hover/item:opacity-100 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-opacity"
+                            className="opacity-0 group-hover/item:opacity-100 text-neutral-400 hover:text-rose-400 p-0.5 rounded transition-opacity"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -502,21 +504,21 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       {/* Projector Quick Restroom Modal */}
       {showRestroomModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-amber-400 rounded-3xl p-5 sm:p-7 max-w-lg w-full space-y-4 shadow-2xl animate-popIn relative">
+          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-7 max-w-lg w-full space-y-4 shadow-2xl animate-popIn relative">
             <button
               type="button"
               onClick={() => setShowRestroomModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-neutral-400 hover:text-white"
             >
               <X className="w-6 h-6" />
             </button>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3 pr-8">
-              <div className="w-10 h-10 rounded-xl bg-amber-400 text-black flex items-center justify-center font-black text-xl">
+            <div className="flex items-center gap-3 border-b border-neutral-800 pb-3 pr-8">
+              <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black text-xl">
                 🚻
               </div>
               <div>
                 <h3 className="text-xl font-black text-white">Whiteboard Restroom Pass</h3>
-                <p className="text-xs text-amber-300 font-bold">
+                <p className="text-xs text-yellow-300 font-bold">
                   Active Quarter: {config.activeQuarter} (4 Passes / Qtr)
                 </p>
               </div>
@@ -527,12 +529,12 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               value={restroomSearch}
               onChange={(e) => setRestroomSearch(e.target.value)}
               placeholder="Filter student name..."
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:ring-2 focus:ring-amber-400 focus:outline-none"
+              className="w-full bg-black border border-neutral-700 rounded-xl px-3.5 py-2 text-xs text-white focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             />
 
             <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
               {filteredRestroomStudents.length === 0 ? (
-                <div className="text-center py-6 text-xs text-slate-500 font-bold">
+                <div className="text-center py-6 text-xs text-neutral-500 font-bold">
                   No matching students found.
                 </div>
               ) : (
@@ -541,13 +543,13 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   return (
                     <div
                       key={s.id}
-                      className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-2"
+                      className="p-2.5 bg-black border border-neutral-800 rounded-xl flex items-center justify-between gap-2"
                     >
                       <div>
                         <div className="font-black text-xs text-white">{s.name}</div>
                         <div
                           className={`text-[11px] font-bold font-mono ${
-                            qStats.remaining === 0 ? 'text-rose-400' : 'text-amber-300'
+                            qStats.remaining === 0 ? 'text-rose-400' : 'text-yellow-300'
                           }`}
                         >
                           {qStats.remaining}/{qStats.total} passes left ({config.activeQuarter})
@@ -568,8 +570,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                           onClick={() => onUsePass(s)}
                           className={`px-3 py-1.5 font-black text-xs rounded-xl ${
                             qStats.remaining === 0
-                              ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                              : 'bg-amber-400 hover:bg-amber-300 text-black'
+                              ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                              : 'bg-yellow-400 hover:bg-yellow-300 text-black'
                           }`}
                         >
                           {qStats.remaining === 0 ? '0 Left' : 'Use Pass'}
@@ -587,21 +589,21 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       {/* Projector Quick Grouping Modal */}
       {showGroupingModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-amber-400 rounded-3xl p-5 sm:p-7 max-w-md w-full space-y-5 shadow-2xl animate-popIn relative">
+          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-7 max-w-md w-full space-y-5 shadow-2xl animate-popIn relative">
             <button
               type="button"
               onClick={() => setShowGroupingModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-neutral-400 hover:text-white"
             >
               <X className="w-6 h-6" />
             </button>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-400 text-black flex items-center justify-center font-black text-xl">
+            <div className="flex items-center gap-3 border-b border-neutral-800 pb-3">
+              <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black text-xl">
                 🎨
               </div>
               <div>
                 <h3 className="text-xl font-black text-white">Group Students</h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-neutral-400">
                   Select preset rules then click Shuffle &amp; Group Now
                 </p>
               </div>
@@ -609,7 +611,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
 
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-amber-300 tracking-wide">
+                <label className="block text-[11px] font-bold text-yellow-300 tracking-wide">
                   1. Students / Group
                 </label>
                 <div className="grid grid-cols-5 gap-1.5">
@@ -620,8 +622,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       onClick={() => onUpdateSettings({ targetGroupSize: sz })}
                       className={`py-2 font-black text-xs rounded-xl border transition-all ${
                         config.targetGroupSize === sz
-                          ? 'bg-amber-400 text-black border-amber-400 shadow-md'
-                          : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/30 opacity-80'
+                          ? 'bg-yellow-400 text-black border-yellow-400 shadow-md'
+                          : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-yellow-400/35 opacity-85'
                       }`}
                     >
                       {sz === 2 ? 'Pairs (2)' : sz === 3 ? 'Trios (3)' : sz}
@@ -631,7 +633,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-amber-300 tracking-wide">
+                <label className="block text-[11px] font-bold text-yellow-300 tracking-wide">
                   2. Total # of Groups
                 </label>
                 <div className="grid grid-cols-6 gap-1.5">
@@ -642,8 +644,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       onClick={() => onUpdateSettings({ targetGroupCount: cnt })}
                       className={`py-2 font-black text-xs rounded-xl border transition-all ${
                         config.targetGroupCount === cnt
-                          ? 'bg-amber-400 text-black border-amber-400 shadow-md'
-                          : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/30 opacity-80'
+                          ? 'bg-yellow-400 text-black border-yellow-400 shadow-md'
+                          : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-yellow-400/35 opacity-85'
                       }`}
                     >
                       {cnt}
@@ -653,17 +655,17 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               </div>
             </div>
 
-            <div className="space-y-3 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
-              <div className="text-xs font-black text-amber-400 text-center py-1.5 bg-amber-400/10 border border-amber-400/30 rounded-xl font-mono">
+            <div className="space-y-3 bg-black p-3.5 rounded-2xl border border-neutral-800">
+              <div className="text-xs font-black text-yellow-400 text-center py-1.5 bg-yellow-400/10 border border-yellow-400/30 rounded-xl font-mono">
                 {config.targetGroupCount} Total Groups · {config.targetGroupSize} Students / Group
               </div>
 
-              <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
+              <div className="flex items-center justify-between pt-1 border-t border-neutral-800">
                 <div>
-                  <label htmlFor="projForceExact" className="text-[11px] font-bold text-slate-300">
+                  <label htmlFor="projForceExact" className="text-[11px] font-bold text-neutral-300">
                     Force Exact # of Groups
                   </label>
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[10px] text-neutral-400">
                     Keep stations visible even with low attendance
                   </p>
                 </div>
@@ -672,7 +674,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   type="checkbox"
                   checked={config.forceExactGroupCount}
                   onChange={(e) => onUpdateSettings({ forceExactGroupCount: e.target.checked })}
-                  className="w-4 h-4 accent-amber-400 cursor-pointer rounded"
+                  className="w-4 h-4 accent-yellow-400 cursor-pointer rounded"
                 />
               </div>
             </div>
@@ -683,7 +685,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 setShowGroupingModal(false);
                 onGenerateGroups();
               }}
-              className="w-full py-3 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-black text-sm rounded-xl shadow-lg active:scale-[0.99] transition-all"
+              className="w-full py-3 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-black text-sm rounded-xl shadow-lg active:scale-[0.99] transition-all"
             >
               Shuffle &amp; Group Now
             </button>
@@ -694,33 +696,33 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       {/* Projector Timer Modal */}
       {showTimerModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-amber-400 rounded-3xl p-5 sm:p-7 max-w-md w-full space-y-5 shadow-2xl animate-popIn relative">
+          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-7 max-w-md w-full space-y-5 shadow-2xl animate-popIn relative">
             <button
               type="button"
               onClick={() => setShowTimerModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              className="absolute top-4 right-4 text-neutral-400 hover:text-white"
             >
               <X className="w-6 h-6" />
             </button>
-            <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-400 text-black flex items-center justify-center font-black text-xl">
+            <div className="flex items-center gap-3 border-b border-neutral-800 pb-3">
+              <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black text-xl">
                 ⏱️
               </div>
               <div>
                 <h3 className="text-xl font-black text-white">Projector Timer</h3>
-                <p className="text-xs text-slate-400">Set countdown timer for classroom activities</p>
+                <p className="text-xs text-neutral-400">Set countdown timer for classroom activities</p>
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-amber-300">Quick Presets</label>
+              <label className="block text-xs font-bold text-yellow-300">Quick Presets</label>
               <div className="grid grid-cols-5 gap-2">
                 {[1, 2, 3, 5, 10].map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => startTimer(m * 60)}
-                    className="py-2.5 bg-slate-800 hover:bg-amber-400 hover:text-black font-black text-xs text-amber-300 rounded-xl border border-amber-500/30 transition-all"
+                    className="py-2.5 bg-neutral-900 hover:bg-yellow-400 hover:text-black font-black text-xs text-yellow-300 rounded-xl border border-yellow-400/35 transition-all"
                   >
                     {m} Min
                   </button>
@@ -728,8 +730,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               </div>
             </div>
 
-            <div className="space-y-2 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-              <label className="block text-xs font-bold text-slate-300">Custom Countdown</label>
+            <div className="space-y-2 bg-black p-4 rounded-2xl border border-neutral-800">
+              <label className="block text-xs font-bold text-neutral-300">Custom Countdown</label>
               <div className="flex items-center justify-center gap-3">
                 <div className="flex flex-col items-center">
                   <input
@@ -738,11 +740,11 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     max={99}
                     value={customMin}
                     onChange={(e) => setCustomMin(Math.max(0, Number(e.target.value)))}
-                    className="w-20 bg-slate-900 border-2 border-amber-500/50 rounded-xl text-center text-2xl font-black font-mono text-amber-300 p-2 focus:ring-2 focus:ring-amber-400 focus:outline-none"
+                    className="w-20 bg-neutral-950 border-2 border-yellow-400/50 rounded-xl text-center text-2xl font-black font-mono text-yellow-300 p-2 focus:ring-2 focus:ring-yellow-400 focus:outline-none"
                   />
-                  <span className="text-[10px] font-bold text-slate-400 mt-1">Minutes</span>
+                  <span className="text-[10px] font-bold text-neutral-400 mt-1">Minutes</span>
                 </div>
-                <span className="text-2xl font-black text-amber-400 pb-4">:</span>
+                <span className="text-2xl font-black text-yellow-400 pb-4">:</span>
                 <div className="flex flex-col items-center">
                   <input
                     type="number"
@@ -750,9 +752,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     max={59}
                     value={customSec}
                     onChange={(e) => setCustomSec(Math.min(59, Math.max(0, Number(e.target.value))))}
-                    className="w-20 bg-slate-900 border-2 border-amber-500/50 rounded-xl text-center text-2xl font-black font-mono text-amber-300 p-2 focus:ring-2 focus:ring-amber-400 focus:outline-none"
+                    className="w-20 bg-neutral-950 border-2 border-yellow-400/50 rounded-xl text-center text-2xl font-black font-mono text-yellow-300 p-2 focus:ring-2 focus:ring-yellow-400 focus:outline-none"
                   />
-                  <span className="text-[10px] font-bold text-slate-400 mt-1">Seconds</span>
+                  <span className="text-[10px] font-bold text-neutral-400 mt-1">Seconds</span>
                 </div>
               </div>
             </div>
@@ -760,7 +762,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <button
               type="button"
               onClick={() => startTimer(customMin * 60 + customSec)}
-              className="w-full py-3 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-black text-base rounded-xl shadow-lg active:scale-[0.99] transition-all"
+              className="w-full py-3 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-black text-base rounded-xl shadow-lg active:scale-[0.99] transition-all"
             >
               Start Custom Timer
             </button>

@@ -53,24 +53,24 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-slate-900 border border-rose-500/40 rounded-2xl p-6 space-y-4">
+        <div className="min-h-screen bg-black text-neutral-100 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-neutral-950 border border-rose-500/40 rounded-2xl p-6 space-y-4">
             <h2 className="text-xl font-bold text-rose-300">Sync or Permission Error</h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-sm text-neutral-300 leading-relaxed">
               {friendlyMessage}
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold text-sm rounded-xl transition-colors"
+                className="px-4 py-2 bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-sm rounded-xl transition-colors"
               >
                 Retry
               </button>
               <button
                 type="button"
                 onClick={() => void this.handleSignOut()}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm rounded-xl border border-slate-700 transition-colors"
+                className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-semibold text-sm rounded-xl border border-neutral-700 transition-colors"
               >
                 Switch Account
               </button>

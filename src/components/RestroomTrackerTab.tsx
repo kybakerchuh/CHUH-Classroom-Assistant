@@ -93,19 +93,19 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Quarter Selector & Summary Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-neutral-800 pb-4">
           <div>
-            <h2 className="text-xl font-black text-amber-300">
+            <h2 className="text-xl font-black text-yellow-300">
               Quarterly Restroom Pass Tracker
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-neutral-400 mt-0.5">
               Every student receives 4 passes per quarter. All usage, elapsed time, and refunds sync
               live across co-teacher devices.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800 self-start lg:self-auto">
+          <div className="flex flex-wrap items-center gap-1.5 bg-black p-1.5 rounded-xl border border-neutral-800 self-start lg:self-auto">
             {QUARTERS.map((q) => (
               <button
                 key={q}
@@ -113,8 +113,8 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                 onClick={() => onSwitchQuarter(q)}
                 className={`px-4 py-2 font-black text-xs rounded-lg transition-all whitespace-nowrap ${
                   activeQuarter === q
-                    ? 'bg-amber-400 text-black shadow-md'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-yellow-400 text-black shadow-md'
+                    : 'text-neutral-400 hover:text-white'
                 }`}
               >
                 Quarter {q.replace('Q', '')}
@@ -124,29 +124,29 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 block">Active Quarter</span>
-            <span className="text-lg font-black text-amber-400">
+          <div className="bg-black p-3.5 rounded-xl border border-neutral-800">
+            <span className="text-[11px] font-bold text-neutral-400 block">Active Quarter</span>
+            <span className="text-lg font-black text-yellow-400">
               Quarter {activeQuarter.replace('Q', '')}
             </span>
           </div>
-          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 block">Total Passes Used</span>
-            <span className="text-lg font-black text-slate-100 font-mono">
+          <div className="bg-black p-3.5 rounded-xl border border-neutral-800">
+            <span className="text-[11px] font-bold text-neutral-400 block">Total Passes Used</span>
+            <span className="text-lg font-black text-neutral-100 font-mono">
               {totalUsedInQuarter} Pass{totalUsedInQuarter === 1 ? '' : 'es'}
             </span>
           </div>
-          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-            <span className="text-[11px] font-bold text-slate-400 block">Currently Out</span>
+          <div className="bg-black p-3.5 rounded-xl border border-neutral-800">
+            <span className="text-[11px] font-bold text-neutral-400 block">Currently Out</span>
             <span
               className={`text-lg font-black font-mono ${
-                currentlyOutCount > 0 ? 'text-amber-300' : 'text-emerald-400'
+                currentlyOutCount > 0 ? 'text-yellow-300' : 'text-emerald-400'
               }`}
             >
               {currentlyOutCount} Student{currentlyOutCount === 1 ? '' : 's'}
             </span>
           </div>
-          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 flex items-center">
+          <div className="bg-black p-3.5 rounded-xl border border-neutral-800 flex items-center">
             <button
               type="button"
               onClick={onResetQuarter}
@@ -167,9 +167,9 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search student name..."
-            className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 pr-9 text-xs text-white placeholder-slate-500 focus:ring-2 focus:ring-amber-400 focus:outline-none"
+            className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 pr-9 text-xs text-white placeholder-neutral-500 focus:ring-2 focus:ring-yellow-400 focus:outline-none"
           />
-          <Search className="w-4 h-4 text-slate-500 absolute right-3 top-3" />
+          <Search className="w-4 h-4 text-neutral-500 absolute right-3 top-3" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -186,8 +186,8 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
               onClick={() => setFilter(btn.id)}
               className={`px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all whitespace-nowrap ${
                 filter === btn.id
-                  ? 'bg-amber-400 text-black shadow-sm'
-                  : 'bg-slate-800 text-slate-400 hover:text-amber-300 border border-slate-700'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'bg-neutral-900 text-neutral-400 hover:text-yellow-300 border border-neutral-800'
               }`}
             >
               {btn.label}
@@ -197,7 +197,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
           <button
             type="button"
             onClick={handleExportQuarterCSV}
-            className="px-3.5 py-2 text-xs font-extrabold rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-extrabold rounded-xl bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border border-yellow-400/35 flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>Export Quarter CSV</span>
@@ -205,7 +205,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
           <button
             type="button"
             onClick={onExportFullYearCSV}
-            className="px-3.5 py-2 text-xs font-extrabold rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-extrabold rounded-xl bg-neutral-900 hover:bg-neutral-800 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>Export Full Year (Q1–Q4) CSV</span>
@@ -215,15 +215,15 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
 
       {/* Student Pass Grid */}
       {students.length === 0 ? (
-        <div className="py-12 text-center bg-slate-900/50 border border-slate-800 rounded-2xl">
+        <div className="py-12 text-center bg-neutral-950/90 border border-neutral-800 rounded-2xl">
           <div className="text-4xl mb-2">🚻</div>
-          <h3 className="text-base font-black text-amber-300">No Students in This Class Period</h3>
-          <p className="text-xs text-slate-400 mt-1">
+          <h3 className="text-base font-black text-yellow-300">No Students in This Class Period</h3>
+          <p className="text-xs text-neutral-400 mt-1">
             Add students in the Class Roster tab to begin tracking Q1–Q4 restroom passes.
           </p>
         </div>
       ) : filteredStudents.length === 0 ? (
-        <div className="py-10 text-center bg-slate-900/50 border border-slate-800 rounded-2xl text-xs text-slate-400 font-bold">
+        <div className="py-10 text-center bg-neutral-950/90 border border-neutral-800 rounded-2xl text-xs text-neutral-400 font-bold">
           No matching students for the current search or filter.
         </div>
       ) : (
@@ -237,12 +237,12 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
             return (
               <div
                 key={s.id}
-                className={`bg-slate-900 border-2 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
+                className={`bg-neutral-950 border-2 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
                   s.isCurrentlyOut
                     ? isOverFiveMin
                       ? 'border-rose-400 shadow-lg shadow-rose-500/15'
-                      : 'border-amber-400 shadow-lg shadow-amber-500/15'
-                    : 'border-slate-800'
+                      : 'border-yellow-400 shadow-lg shadow-yellow-400/15'
+                    : 'border-neutral-800'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -254,7 +254,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                           className={`px-2 py-0.5 text-[11px] font-black font-mono rounded-lg ${
                             isOverFiveMin
                               ? 'bg-rose-500 text-white'
-                              : 'bg-amber-400 text-black'
+                              : 'bg-yellow-400 text-black'
                           }`}
                         >
                           OUT · {elapsedStr}
@@ -266,7 +266,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                         qStats.remaining === 0
                           ? 'text-rose-400'
                           : qStats.remaining === 1
-                            ? 'text-amber-300'
+                            ? 'text-yellow-300'
                             : 'text-emerald-400'
                       }`}
                     >
@@ -278,14 +278,14 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenHistory(s)}
-                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-amber-300 font-bold text-[11px] rounded-lg border border-slate-700 flex items-center gap-1 transition-colors whitespace-nowrap"
+                    className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-yellow-300 font-bold text-[11px] rounded-lg border border-neutral-700 flex items-center gap-1 transition-colors whitespace-nowrap"
                   >
                     <History className="w-3 h-3" />
                     <span>History</span>
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between bg-slate-950 border border-slate-800/90 rounded-xl px-3 py-2">
+                <div className="flex items-center justify-between bg-black border border-neutral-800 rounded-xl px-3 py-2">
                   <div className="flex items-center gap-1.5">
                     {Array.from({ length: qStats.total }).map((_, idx) => {
                       const available = idx < qStats.remaining;
@@ -300,7 +300,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                       );
                     })}
                   </div>
-                  <span className="text-xs font-black font-mono text-slate-400">
+                  <span className="text-xs font-black font-mono text-neutral-400">
                     {qStats.used}/{qStats.total} Used
                   </span>
                 </div>
@@ -321,8 +321,8 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                       onClick={() => onUsePass(s)}
                       className={`flex-1 py-2.5 px-3 font-black text-xs rounded-xl transition-all whitespace-nowrap ${
                         qStats.remaining === 0
-                          ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                          : 'bg-amber-400 hover:bg-amber-300 text-black shadow-md active:scale-[0.98]'
+                          ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                          : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md active:scale-[0.98]'
                       }`}
                     >
                       {qStats.remaining === 0 ? 'No Passes Left' : 'Use Pass'}
@@ -336,8 +336,8 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
                     title="Refund 1 Pass"
                     className={`px-3 py-2.5 font-extrabold text-xs rounded-xl border transition-all whitespace-nowrap ${
                       qStats.used <= 0
-                        ? 'bg-slate-900 text-slate-600 border-slate-800 cursor-not-allowed'
-                        : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700'
+                        ? 'bg-neutral-950 text-neutral-600 border-neutral-800 cursor-not-allowed'
+                        : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-neutral-700'
                     }`}
                   >
                     +1 Pass

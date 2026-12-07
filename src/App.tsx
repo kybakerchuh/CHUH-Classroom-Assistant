@@ -410,7 +410,7 @@ export default function App() {
       particleCount: 50,
       spread: 60,
       origin: { y: 0.7 },
-      colors: ['#fbde40', '#ffffff', '#d97706'],
+      colors: ['#facc15', '#ffffff', '#eab308'],
     });
     showToast(`Generated ${groups.length} color groups!`);
   };
@@ -552,10 +552,14 @@ export default function App() {
   // Loading state while Firestore resolves
   if (!classroomLoaded) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl px-8 py-6 text-center space-y-2">
-          <div className="text-3xl">🐾</div>
-          <p className="text-sm font-semibold text-slate-300">Loading shared classroom...</p>
+      <div className="min-h-screen bg-black flex items-center justify-center p-6">
+        <div className="bg-neutral-950 border border-yellow-400/30 rounded-2xl px-8 py-6 text-center space-y-3">
+          <img
+            src="./assets/aistudio/images_8270e23a.jpg"
+            alt="Heights Tigers logo"
+            className="w-12 h-12 rounded-full object-cover bg-white ring-2 ring-yellow-400 mx-auto"
+          />
+          <p className="text-sm font-semibold text-neutral-300">Loading shared classroom...</p>
         </div>
       </div>
     );
@@ -564,28 +568,30 @@ export default function App() {
   // First-time classroom setup (explicit user action to seed or import Google Site backup)
   if (!classroomExists) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
-        <div className="max-w-lg w-full bg-slate-900 border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div className="min-h-screen bg-black text-neutral-100 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-lg w-full bg-neutral-950 border border-yellow-400/40 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-400 text-black flex items-center justify-center text-2xl">
-                🐾
-              </div>
+              <img
+                src="./assets/aistudio/images_8270e23a.jpg"
+                alt="Heights Tigers logo"
+                className="w-12 h-12 rounded-full object-cover bg-white ring-2 ring-yellow-400 shrink-0"
+              />
               <div>
-                <p className="text-xs font-bold text-amber-300">Welcome, {user?.email}</p>
+                <p className="text-xs font-bold text-yellow-400">Welcome, {user?.email}</p>
                 <h1 className="text-xl font-black text-white">Initialize Shared Classroom</h1>
               </div>
             </div>
             <button
               type="button"
               onClick={() => void signOut(auth)}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl border border-slate-700"
+              className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-xs font-bold rounded-xl border border-neutral-700"
             >
               Sign Out
             </button>
           </div>
 
-          <p className="text-sm text-slate-300 leading-relaxed">
+          <p className="text-sm text-neutral-300 leading-relaxed">
             Your shared database is ready for both <span className="font-mono text-white">ky_baker@chuh.org</span>{' '}
             and <span className="font-mono text-white">j_kravitz@chuh.org</span>. Load your preloaded
             schedule (Periods 2, 3, 5, 6, 8) or import a backup from your previous Google Site.
@@ -608,7 +614,7 @@ export default function App() {
               type="button"
               disabled={isInitializing}
               onClick={() => void handleInitializeDefault()}
-              className="w-full py-3 px-5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-60 text-black font-black text-sm rounded-xl shadow-lg transition-all"
+              className="w-full py-3 px-5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 disabled:opacity-60 text-black font-black text-sm rounded-xl shadow-lg transition-all"
             >
               {isInitializing
                 ? 'Setting up shared rosters...'
@@ -619,7 +625,7 @@ export default function App() {
               type="button"
               disabled={isInitializing}
               onClick={() => initImportInputRef.current?.click()}
-              className="w-full py-3 px-5 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-amber-300 font-extrabold text-sm rounded-xl border border-amber-500/30 flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3 px-5 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 text-yellow-300 font-extrabold text-sm rounded-xl border border-yellow-400/35 flex items-center justify-center gap-2 transition-colors"
             >
               <Upload className="w-4 h-4" />
               <span>Import Existing Google Site Backup (.json / .html)</span>
@@ -631,24 +637,26 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+    <div className="min-h-screen flex flex-col bg-black text-neutral-100">
       <div className="flex-1 flex flex-col max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8 space-y-5">
         {/* Top Header */}
-        <header className="bg-slate-900/95 border border-amber-500/30 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
+        <header className="bg-neutral-950 border border-yellow-400/40 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 text-black flex items-center justify-center font-black text-3xl shadow-lg shrink-0">
-              🐾
-            </div>
+            <img
+              src="./assets/aistudio/images_8270e23a.jpg"
+              alt="Heights Tigers logo"
+              className="w-14 h-14 rounded-full object-cover bg-white ring-2 ring-yellow-400 shadow-lg shrink-0"
+            />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                <span className="font-bold text-amber-300">Heights High Tigers</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+                <span className="font-bold text-yellow-400">Heights High Tigers</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-emerald-300 font-semibold">Live Cloud Sync</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono truncate">{user?.email}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mt-0.5">
-                CHUH <span className="text-amber-400">Tiger</span> Classroom Assistant
+                CHUH <span className="text-yellow-400">Tiger</span> Classroom Assistant
               </h1>
             </div>
           </div>
@@ -657,7 +665,7 @@ export default function App() {
             <div className="min-w-[200px] sm:min-w-[230px] flex-1 sm:flex-initial">
               <label
                 htmlFor="sectionSelect"
-                className="block text-[11px] font-bold text-amber-400/80 mb-1"
+                className="block text-[11px] font-bold text-yellow-400/90 mb-1"
               >
                 Active Class Period
               </label>
@@ -670,7 +678,7 @@ export default function App() {
                     const nextSec = sections.find((s) => s.id === e.target.value);
                     if (nextSec) showToast(`Switched class to "${nextSec.name}"`);
                   }}
-                  className="w-full appearance-none bg-slate-950 border border-amber-500/40 text-amber-300 font-extrabold text-sm rounded-xl px-3.5 py-2.5 pr-8 focus:ring-2 focus:ring-amber-400 focus:outline-none cursor-pointer"
+                  className="w-full appearance-none bg-black border border-yellow-400/45 text-yellow-300 font-extrabold text-sm rounded-xl px-3.5 py-2.5 pr-8 focus:ring-2 focus:ring-yellow-400 focus:outline-none cursor-pointer"
                 >
                   {sections.map((sec) => (
                     <option key={sec.id} value={sec.id}>
@@ -678,7 +686,7 @@ export default function App() {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-4 h-4 text-amber-400 pointer-events-none absolute right-2.5 top-3" />
+                <ChevronDown className="w-4 h-4 text-yellow-400 pointer-events-none absolute right-2.5 top-3" />
               </div>
             </div>
 
@@ -686,7 +694,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPickerOpen(true)}
-                className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-xs sm:text-sm rounded-xl border border-amber-500/30 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="px-3.5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/35 flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Pick Student</span>
@@ -695,7 +703,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setProjectorOpen(true)}
-                className="px-4 py-2.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 transition-all whitespace-nowrap"
+                className="px-4 py-2.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 transition-all whitespace-nowrap"
               >
                 <MonitorPlay className="w-4 h-4" />
                 <span>Projector View</span>
@@ -705,7 +713,7 @@ export default function App() {
                 type="button"
                 onClick={() => void signOut(auth)}
                 title="Sign out"
-                className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm rounded-xl border border-slate-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="px-3 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 font-bold text-xs sm:text-sm rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <LogOut className="w-4 h-4" />
                 <span className="hidden sm:inline">Sign Out</span>
@@ -722,7 +730,7 @@ export default function App() {
         />
 
         {/* Navigation Tabs */}
-        <nav className="flex items-center gap-2 border-b border-slate-800 pb-2.5 overflow-x-auto no-print">
+        <nav className="flex items-center gap-2 border-b border-neutral-800 pb-2.5 overflow-x-auto no-print">
           {(
             [
               { id: 'groups', label: '🎨 Color Groups' },
@@ -741,15 +749,15 @@ export default function App() {
               onClick={() => setActiveTab(tab.id)}
               className={`px-5 py-2.5 text-sm rounded-xl transition-all flex items-center gap-2 whitespace-nowrap shrink-0 ${
                 activeTab === tab.id
-                  ? 'bg-amber-400 text-black font-black shadow-md'
-                  : 'font-extrabold text-slate-400 hover:text-amber-300'
+                  ? 'bg-yellow-400 text-black font-black shadow-md'
+                  : 'font-extrabold text-neutral-400 hover:text-yellow-300'
               }`}
             >
               <span>{tab.label}</span>
               {'count' in tab && tab.count > 0 && (
                 <span
                   className={`px-2 py-0.5 text-[10px] font-black font-mono rounded-full ${
-                    activeTab === tab.id ? 'bg-black text-amber-300' : 'bg-amber-400 text-black'
+                    activeTab === tab.id ? 'bg-black text-yellow-300' : 'bg-yellow-400 text-black'
                   }`}
                 >
                   {tab.count}
@@ -964,7 +972,7 @@ export default function App() {
           className={`fixed bottom-5 right-5 px-4 py-2.5 rounded-xl font-extrabold text-sm shadow-2xl z-[70] transition-all ${
             toast.type === 'error'
               ? 'bg-rose-600 border border-rose-400 text-white'
-              : 'bg-slate-900 border border-amber-400 text-amber-300'
+              : 'bg-neutral-950 border border-yellow-400 text-yellow-300'
           }`}
         >
           {toast.msg}

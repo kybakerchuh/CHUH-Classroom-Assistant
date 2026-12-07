@@ -55,8 +55,8 @@ export const RosterTab: React.FC<RosterTabProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Left Column: Add / Import */}
       <div className="space-y-6">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
-          <h3 className="font-black text-amber-300 text-base flex items-center gap-2">
+        <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-5 shadow-xl space-y-3">
+          <h3 className="font-black text-yellow-300 text-base flex items-center gap-2">
             <UserPlus className="w-4 h-4" />
             <span>Add Student</span>
           </h3>
@@ -69,12 +69,12 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                 if (e.key === 'Enter') handleAddSingle();
               }}
               placeholder="e.g. Jordan"
-              className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-100 focus:ring-2 focus:ring-amber-400 focus:outline-none"
+              className="flex-1 bg-black border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-neutral-100 focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             />
             <button
               type="button"
               onClick={handleAddSingle}
-              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-extrabold text-sm rounded-xl transition-colors"
+              className="px-4 py-2 bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold text-sm rounded-xl transition-colors"
             >
               Add
             </button>
@@ -85,12 +85,12 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           </p>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
-          <h3 className="font-black text-amber-300 text-base flex items-center gap-2">
+        <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-5 shadow-xl space-y-3">
+          <h3 className="font-black text-yellow-300 text-base flex items-center gap-2">
             <Upload className="w-4 h-4" />
             <span>Bulk Import Roster</span>
           </h3>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-neutral-400">
             Paste student rows from your school roster (one student per line):
           </p>
           <textarea
@@ -98,14 +98,14 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
             placeholder={'Smith, Jordan A 09\nJohnson, Maya K 09\nWilliams-Davis, Alex M 09 08/21/2026 -'}
-            className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-100 focus:ring-2 focus:ring-amber-400 focus:outline-none font-mono"
+            className="w-full bg-black border border-neutral-700 rounded-xl p-3 text-xs text-neutral-100 focus:ring-2 focus:ring-yellow-400 focus:outline-none font-mono"
           />
-          <label className="flex items-center gap-2 text-[11px] text-slate-300 font-semibold cursor-pointer select-none">
+          <label className="flex items-center gap-2 text-[11px] text-neutral-300 font-semibold cursor-pointer select-none">
             <input
               type="checkbox"
               checked={firstNameOnly}
               onChange={(e) => setFirstNameOnly(e.target.checked)}
-              className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer"
+              className="w-3.5 h-3.5 accent-yellow-400 rounded cursor-pointer"
             />
             <span>
               First names only (auto-strips &ldquo;Last, First&rdquo;, middle initials, grades &amp;
@@ -115,16 +115,16 @@ export const RosterTab: React.FC<RosterTabProps> = ({
           <button
             type="button"
             onClick={handleBulkImport}
-            className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-xs rounded-xl border border-amber-500/30 transition-colors"
+            className="w-full py-2.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs rounded-xl border border-yellow-400/35 transition-colors"
           >
             Import Roster
           </button>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+        <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-300 block">Clear Active Roster</span>
-            <span className="text-[11px] text-slate-500">Remove all students in this class</span>
+            <span className="text-xs font-bold text-neutral-300 block">Clear Active Roster</span>
+            <span className="text-[11px] text-neutral-500">Remove all students in this class</span>
           </div>
           <button
             type="button"
@@ -138,26 +138,26 @@ export const RosterTab: React.FC<RosterTabProps> = ({
       </div>
 
       {/* Right Column: Roster List */}
-      <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 gap-2">
+      <div className="lg:col-span-2 bg-neutral-950 border border-neutral-800 rounded-2xl p-5 shadow-xl flex flex-col space-y-4">
+        <div className="flex items-center justify-between border-b border-neutral-800 pb-3 gap-2">
           <div>
             <h3 className="font-black text-lg text-white">
               Roster: {section?.name || 'No Section'}
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-neutral-400">
               Toggle student attendance to include/exclude from color shuffling
             </p>
           </div>
-          <span className="text-xs font-black font-mono text-amber-300 shrink-0">
+          <span className="text-xs font-black font-mono text-yellow-300 shrink-0">
             {presentCount} / {students.length} Present
           </span>
         </div>
 
         {students.length === 0 ? (
-          <div className="p-8 text-center text-slate-500 font-bold text-xs space-y-2">
+          <div className="p-8 text-center text-neutral-500 font-bold text-xs space-y-2">
             <div className="text-3xl">📋</div>
             <div>No students in this class period yet.</div>
-            <div className="text-[11px] text-slate-600">
+            <div className="text-[11px] text-neutral-600">
               Add individual students or paste your class list on the left.
             </div>
           </div>
@@ -166,15 +166,15 @@ export const RosterTab: React.FC<RosterTabProps> = ({
             {students.map((s, idx) => (
               <div
                 key={s.id}
-                className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-3 hover:border-amber-400/50 transition-all"
+                className="p-2.5 bg-black border border-neutral-800 rounded-xl flex items-center justify-between gap-3 hover:border-yellow-400/50 transition-all"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-xs font-black font-mono text-slate-500 w-6">
+                  <span className="text-xs font-black font-mono text-neutral-500 w-6">
                     #{idx + 1}
                   </span>
                   <span
                     className={`font-bold text-xs truncate ${
-                      s.present ? 'text-slate-100' : 'text-slate-500 line-through'
+                      s.present ? 'text-neutral-100' : 'text-neutral-500 line-through'
                     }`}
                   >
                     {s.name}
@@ -195,7 +195,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onDeleteStudent(s)}
-                    className="p-1.5 text-slate-500 hover:text-rose-400 transition-colors"
+                    className="p-1.5 text-neutral-500 hover:text-rose-400 transition-colors"
                     title="Delete Student"
                   >
                     <Trash2 className="w-4 h-4" />
