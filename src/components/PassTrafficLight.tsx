@@ -61,7 +61,7 @@ interface PhysicalTrafficLightProps {
   status: PassLightStatus;
   onChange?: (status: PassLightStatus) => void;
   orientation?: 'vertical' | 'horizontal';
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
 const PhysicalTrafficLight: React.FC<PhysicalTrafficLightProps> = ({
@@ -75,16 +75,21 @@ const PhysicalTrafficLight: React.FC<PhysicalTrafficLightProps> = ({
       ? 'w-7 h-7'
       : size === 'md'
         ? 'w-10 h-10 sm:w-11 sm:h-11'
-        : 'w-12 h-12 sm:w-14 sm:h-14';
+        : size === 'xl'
+          ? 'w-[clamp(3.25rem,10vh,6rem)] h-[clamp(3.25rem,10vh,6rem)]'
+          : 'w-12 h-12 sm:w-14 sm:h-14';
 
-  const hoodPadding = size === 'sm' ? 'p-1' : 'p-1.5';
+  const hoodPadding =
+    size === 'sm' ? 'p-1' : size === 'xl' ? 'p-[clamp(0.25rem,0.7vh,0.55rem)]' : 'p-1.5';
 
   return (
     <div
       aria-label="Physical Restroom Pass Traffic Light"
       className={`inline-flex ${
         orientation === 'vertical'
-          ? 'flex-col gap-2.5 p-3 rounded-[24px]'
+          ? size === 'xl'
+            ? 'flex-col gap-[clamp(0.45rem,1.3vh,0.95rem)] p-[clamp(0.6rem,1.4vh,1.1rem)] rounded-[28px]'
+            : 'flex-col gap-2.5 p-3 rounded-[24px]'
           : 'flex-row items-center gap-2.5 px-3.5 py-2.5 rounded-2xl'
       } bg-gradient-to-b from-neutral-800 via-neutral-900 to-black border-2 border-neutral-600 shadow-[0_10px_28px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.18)] shrink-0`}
     >
@@ -357,6 +362,78 @@ export const PassTrafficLightBanner: React.FC<PassTrafficLightBannerProps> = ({
           })}
         </div>
       )}
+    </div>
+  );
+};
+
+interface PassTrafficLightProjectorCardProps {
+  status: PassLightStatus;
+  onChange: (status: PassLightStatus) => void;
+}
+
+export const PassTrafficLightProjectorCard: React.FC<PassTrafficLightProjectorCardProps> = ({
+  status,
+  onChange,
+}) => {
+  const meta = PASS_LIGHT_META[status];
+  const style = LIGHT_STYLES[status];
+
+  const cardSurface =
+    status === 'green'
+      ? 'bg-emerald-950/35 border-emerald-400'
+      : status === 'yellow'
+        ? 'bg-yellow-950/35 border-yellow-400'
+        : 'bg-rose-950/40 border-rose-500';
+
+  return (
+    <div
+      className={`h-full min-h-0 rounded-3xl border-2 ${cardSurface} p-4 sm:p-5 flex flex-col items-center justify-between gap-3 shadow-2xl overflow-y-auto`}
+    >
+      <div className="text-center space-y-1.5 shrink-0">
+        <span
+          className={`px-4 py-1 rounded-2xl font-black text-sm sm:text-base lg:text-lg inline-flex items-center gap-2 uppercase tracking-wide ${style.badgeBg}`}
+        >
+          {renderStatusIcon(status, 'w-4 h-4 sm:w-5 sm:h-5')}
+          <span>{meta.label}</span>
+        </span>
+        <h2
+          className={`text-2xl sm:text-3xl xl:text-4xl font-black leading-tight tracking-tight ${style.textColor}`}
+        >
+          {meta.description}
+        </h2>
+      </div>
+
+      <div className="flex-1 min-h-0 flex items-center justify-center py-1">
+        <PhysicalTrafficLight
+          status={status}
+          onChange={onChange}
+          orientation="vertical"
+          size="xl"
+        />
+      </div>
+
+      <div className="w-full grid grid-cols-3 gap-2 shrink-0">
+        {PASS_LIGHT_ORDER.map((light) => {
+          const isSelected = status === light;
+          const btnMeta = PASS_LIGHT_META[light];
+          const btnStyle = LIGHT_STYLES[light];
+          return (
+            <button
+              key={light}
+              type="button"
+              onClick={() => onChange(light)}
+              className={`py-2.5 px-2.5 rounded-xl font-black text-xs sm:text-sm xl:text-base border-2 transition-all flex items-center justify-center gap-1.5 ${
+                isSelected
+                  ? `${btnStyle.badgeBg} border-transparent shadow-lg`
+                  : 'bg-black/80 text-neutral-300 border-neutral-700 hover:border-neutral-500 hover:text-white'
+              }`}
+            >
+              {renderStatusIcon(light, 'w-4 h-4 shrink-0')}
+              <span>{btnMeta.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

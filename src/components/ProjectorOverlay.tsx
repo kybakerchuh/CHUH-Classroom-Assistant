@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { ExternalLink, RefreshCw, X } from 'lucide-react';
+import { ExternalLink, ListOrdered, RefreshCw, X } from 'lucide-react';
 import { COLOR_DEFINITIONS } from '../constants';
 import {
   ClassSection,
   ClassroomConfig,
   GroupItem,
   PassLightStatus,
+  ProjectorMode,
   StudentRecord,
 } from '../types';
-import { getQuarterPassStats } from '../utils/formatting';
+import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
-import { PassTrafficLightBanner } from './PassTrafficLight';
+import { PassTrafficLightBanner, PassTrafficLightProjectorCard } from './PassTrafficLight';
 
 export interface SpotlightWinnerInfo {
   id: string;
@@ -21,6 +22,8 @@ export interface SpotlightWinnerInfo {
 
 interface ProjectorOverlayProps {
   isOpen: boolean;
+  projectorMode: ProjectorMode;
+  onChangeProjectorMode: (mode: ProjectorMode) => void;
   onClose: () => void;
   onOpenRemote: () => void;
   sections: ClassSection[];
@@ -49,10 +52,13 @@ interface ProjectorOverlayProps {
   onUpdateSettings: (patch: Partial<ClassroomConfig>) => void;
   onUsePass: (student: StudentRecord) => void;
   onMarkReturned: (student: StudentRecord) => void;
+  onToggleQueue: (student: StudentRecord) => void;
 }
 
 export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   isOpen,
+  projectorMode,
+  onChangeProjectorMode,
   onClose,
   onOpenRemote,
   sections,
@@ -81,6 +87,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   onUpdateSettings,
   onUsePass,
   onMarkReturned,
+  onToggleQueue,
 }) => {
   const [showRestroomModal, setShowRestroomModal] = useState(false);
   const [restroomSearch, setRestroomSearch] = useState('');
@@ -99,6 +106,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   students.forEach((s) => studentById.set(s.id, s));
 
   const outStudents = students.filter((s) => s.isCurrentlyOut);
+  const queuedStudents = students
+    .filter((s) => s.queuedAtMs !== null && !s.isCurrentlyOut && !s.noPass)
+    .sort((a, b) => (a.queuedAtMs ?? 0) - (b.queuedAtMs ?? 0));
   const groups = activeSection?.generatedGroups ?? [];
 
   const handleStartTimerAndCloseModal = (seconds: number) => {
@@ -171,7 +181,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             alt="Heights Tigers logo"
             className="w-9 h-9 rounded-full object-cover bg-white ring-2 ring-yellow-400 shadow-md shrink-0"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold text-yellow-400 hidden md:inline">
               Heights High Whiteboard
             </span>
@@ -186,6 +196,31 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 </option>
               ))}
             </select>
+
+            <div className="flex items-center bg-neutral-950 border border-neutral-800 rounded-xl p-0.5">
+              <button
+                type="button"
+                onClick={() => onChangeProjectorMode('groups')}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                  projectorMode === 'groups'
+                    ? 'bg-yellow-400 text-black shadow-sm'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                🎨 Groups
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeProjectorMode('restroom')}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                  projectorMode === 'restroom'
+                    ? 'bg-yellow-400 text-black shadow-sm'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                🚦 Restroom
+              </button>
+            </div>
           </div>
         </div>
 
@@ -256,17 +291,21 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         </div>
       </div>
 
-      <PassTrafficLightBanner
-        status={config.passLightStatus}
-        onChange={onUpdatePassLight}
-      />
+      {projectorMode === 'groups' && (
+        <>
+          <PassTrafficLightBanner
+            status={config.passLightStatus}
+            onChange={onUpdatePassLight}
+          />
 
-      <LiveRestroomBanner
-        outStudents={outStudents}
-        nowMs={nowMs}
-        onMarkReturned={onMarkReturned}
-        compact
-      />
+          <LiveRestroomBanner
+            outStudents={outStudents}
+            nowMs={nowMs}
+            onMarkReturned={onMarkReturned}
+            compact
+          />
+        </>
+      )}
 
       {(isSpinning || spotlightWinner) && (
         <div className="mb-2 bg-neutral-950 border-2 border-yellow-400/80 rounded-2xl py-2 px-4 text-center shadow-lg shrink-0">
@@ -357,8 +396,179 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         </div>
       )}
 
-      {/* Groups Grid */}
-      {groups.length === 0 ? (
+      {/* Main Projector Stage */}
+      {projectorMode === 'restroom' ? (
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch overflow-y-auto lg:overflow-hidden">
+          {/* Left: Giant Physical Restroom Pass Light */}
+          <div className="lg:col-span-5 h-full min-h-0">
+            <PassTrafficLightProjectorCard
+              status={config.passLightStatus}
+              onChange={onUpdatePassLight}
+            />
+          </div>
+
+          {/* Right: Currently Out + Next Up Restroom Line */}
+          <div className="lg:col-span-7 min-h-0 flex flex-col gap-4 sm:gap-5">
+            {/* Currently Out */}
+            <section
+              className={`rounded-3xl border-2 p-5 sm:p-6 shadow-2xl shrink-0 ${
+                outStudents.length > 0
+                  ? 'bg-neutral-950 border-yellow-400'
+                  : 'bg-neutral-950 border-neutral-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-neutral-800 pb-3 mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="text-2xl sm:text-3xl" aria-hidden="true">
+                    🚻
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-black text-yellow-300">
+                    Currently Out to Restroom
+                  </h2>
+                </div>
+                <span className="px-3.5 py-1 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-base sm:text-lg text-neutral-200">
+                  {outStudents.length} Out
+                </span>
+              </div>
+
+              {outStudents.length === 0 ? (
+                <div className="bg-black border border-emerald-500/35 rounded-2xl px-5 py-6 text-center">
+                  <p className="text-2xl sm:text-3xl font-black text-emerald-300">
+                    No one is currently out
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-[240px] overflow-y-auto pr-1">
+                  {outStudents.map((s) => {
+                    const elapsedMs = s.outAtMs ? Math.max(0, nowMs - s.outAtMs) : 0;
+                    const isOverFiveMin = elapsedMs >= 5 * 60 * 1000;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`bg-black border-2 rounded-2xl px-5 py-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 ${
+                          isOverFiveMin ? 'border-rose-500' : 'border-yellow-400/70'
+                        }`}
+                      >
+                        <span className="text-3xl sm:text-4xl lg:text-5xl font-black text-white truncate">
+                          {s.name}
+                        </span>
+                        <div className="flex items-center gap-3 shrink-0 ml-auto">
+                          <span
+                            className={`px-4 py-1.5 rounded-2xl font-mono tabular-nums font-black text-3xl sm:text-4xl ${
+                              isOverFiveMin
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-yellow-400/15 text-yellow-300'
+                            }`}
+                          >
+                            {formatElapsedDuration(elapsedMs)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onMarkReturned(s)}
+                            className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-base sm:text-lg rounded-2xl shadow-lg transition-all whitespace-nowrap"
+                          >
+                            Returned
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Next Up Restroom Line */}
+            <section className="flex-1 min-h-0 bg-neutral-950 border-2 border-yellow-400/40 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col">
+              <div className="flex items-center justify-between gap-3 border-b border-neutral-800 pb-3 mb-4 shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-yellow-400 text-black flex items-center justify-center shrink-0">
+                    <ListOrdered className="w-6 h-6 stroke-[2.5]" />
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-black text-yellow-300">
+                    Next Up Restroom Line
+                  </h2>
+                </div>
+                <span className="px-3.5 py-1 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-base sm:text-lg text-neutral-200">
+                  {queuedStudents.length} Waiting
+                </span>
+              </div>
+
+              {queuedStudents.length === 0 ? (
+                <div className="flex-1 bg-black border border-neutral-800 rounded-2xl px-6 py-8 flex items-center justify-center text-center">
+                  <p className="text-xl sm:text-2xl font-bold text-neutral-400">
+                    No students currently waiting in line
+                  </p>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+                  {queuedStudents.map((s, idx) => {
+                    const isNext = idx === 0;
+                    const waitMs = s.queuedAtMs ? Math.max(0, nowMs - s.queuedAtMs) : 0;
+                    const qStats = getQuarterPassStats(s, config.activeQuarter);
+                    return (
+                      <div
+                        key={s.id}
+                        className={`bg-black border-2 rounded-2xl px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                          isNext
+                            ? 'border-yellow-400 shadow-lg shadow-yellow-400/15'
+                            : 'border-neutral-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-4 min-w-0">
+                          <span
+                            className={`px-3.5 py-1.5 rounded-xl font-mono tabular-nums font-black text-lg sm:text-xl shrink-0 ${
+                              isNext
+                                ? 'bg-yellow-400 text-black'
+                                : 'bg-neutral-900 text-neutral-300 border border-neutral-700'
+                            }`}
+                          >
+                            {isNext ? '#1 NEXT' : `#${idx + 1}`}
+                          </span>
+                          <span
+                            className={`font-black truncate ${
+                              isNext
+                                ? 'text-2xl sm:text-4xl text-white'
+                                : 'text-xl sm:text-3xl text-neutral-100'
+                            }`}
+                          >
+                            {s.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+                          <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-neutral-400">
+                            {formatElapsedDuration(waitMs)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={qStats.remaining === 0}
+                            onClick={() => onUsePass(s)}
+                            className={`px-4 py-2 font-black text-sm sm:text-base rounded-xl transition-all whitespace-nowrap ${
+                              qStats.remaining === 0
+                                ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                                : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md'
+                            }`}
+                          >
+                            {qStats.remaining === 0 ? '0 Left' : 'Send Out'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleQueue(s)}
+                            title="Remove from line"
+                            className="p-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-xl border border-neutral-800 transition-colors"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      ) : groups.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-neutral-500 font-extrabold text-xl">
           No groups generated yet. Click Reshuffle above!
         </div>

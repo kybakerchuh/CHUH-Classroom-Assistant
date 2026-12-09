@@ -1,3 +1,5 @@
+import { ProjectorMode } from '../types';
+
 export const REMOTE_CHANNEL_NAME = 'chuh_tiger_remote_channel_v1';
 const STORAGE_BRIDGE_KEY = 'chuh_tiger_remote_bridge_msg';
 
@@ -17,6 +19,7 @@ export interface MainSpotlightSnapshot {
 export interface MainDisplayState {
   activeSectionId: string;
   projectorOpen: boolean;
+  projectorMode: ProjectorMode;
   timer: MainTimerSnapshot;
   spotlight: MainSpotlightSnapshot;
   sentAtMs: number;
@@ -27,6 +30,7 @@ export type RemoteMessage =
   | { type: 'MAIN_STATE'; payload: MainDisplayState }
   | { type: 'CMD_SET_SECTION'; sectionId: string }
   | { type: 'CMD_SET_PROJECTOR'; open: boolean }
+  | { type: 'CMD_SET_PROJECTOR_MODE'; mode: ProjectorMode }
   | { type: 'CMD_SPOTLIGHT_SPIN' }
   | { type: 'CMD_SPOTLIGHT_CLEAR' }
   | { type: 'CMD_TIMER_START'; seconds: number }

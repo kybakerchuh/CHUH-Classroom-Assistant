@@ -84,3 +84,5 @@ export interface PassLog {
 export type ActiveTab = 'groups' | 'restroom' | 'roster' | 'settings';
 
 export type RestroomFilter = 'all' | 'out' | 'queued' | 'nopass' | 'low';
+
+export type ProjectorMode = 'groups' | 'restroom';

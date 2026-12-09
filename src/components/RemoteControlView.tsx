@@ -83,6 +83,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   const isMainConnected =
     mainState !== null && Math.abs(nowMs - mainState.sentAtMs) < 12000;
   const projectorOpen = mainState?.projectorOpen ?? false;
+  const projectorMode = mainState?.projectorMode ?? 'groups';
 
   const outStudents = useMemo(
     () => students.filter((s) => s.isCurrentlyOut),
@@ -156,7 +157,9 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
                   >
                     {isMainConnected
                       ? projectorOpen
-                        ? 'Main Display: Projector View On'
+                        ? projectorMode === 'restroom'
+                          ? 'Main Display: Restroom Projector On'
+                          : 'Main Display: Groups Projector On'
                         : 'Main Display Linked'
                       : 'Cloud Sync Ready'}
                   </span>
@@ -219,6 +222,31 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
                   <span>Show Projector View</span>
                 </>
               )}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'groups' })}
+              className={`py-2 px-3 rounded-xl font-black text-xs sm:text-sm border transition-all whitespace-nowrap ${
+                projectorMode === 'groups'
+                  ? 'bg-yellow-400 text-black border-yellow-400 shadow-sm'
+                  : 'bg-black text-neutral-300 border-neutral-800 hover:border-yellow-400/40 hover:text-white'
+              }`}
+            >
+              🎨 Groups Projector
+            </button>
+            <button
+              type="button"
+              onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'restroom' })}
+              className={`py-2 px-3 rounded-xl font-black text-xs sm:text-sm border transition-all whitespace-nowrap ${
+                projectorMode === 'restroom'
+                  ? 'bg-yellow-400 text-black border-yellow-400 shadow-sm'
+                  : 'bg-black text-neutral-300 border-neutral-800 hover:border-yellow-400/40 hover:text-white'
+              }`}
+            >
+              🚦 Restroom Projector
             </button>
           </div>
         </header>

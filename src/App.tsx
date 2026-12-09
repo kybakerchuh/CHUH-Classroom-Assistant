@@ -66,6 +66,7 @@ import {
   GroupItem,
   PassLightStatus,
   PassLog,
+  ProjectorMode,
   Quarter,
   StudentRecord,
 } from './types';
@@ -116,6 +117,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('groups');
   const [projectorOpen, setProjectorOpen] = useState(false);
+  const [projectorMode, setProjectorMode] = useState<ProjectorMode>('groups');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [historyStudentId, setHistoryStudentId] = useState<string | null>(null);
   const [editingSection, setEditingSection] = useState<ClassSection | null>(null);
@@ -494,6 +496,7 @@ export default function App() {
     (): MainDisplayState => ({
       activeSectionId: effectiveSectionId,
       projectorOpen,
+      projectorMode,
       timer: {
         showTimerBanner,
         timerTotalSec,
@@ -510,6 +513,7 @@ export default function App() {
     [
       effectiveSectionId,
       projectorOpen,
+      projectorMode,
       showTimerBanner,
       timerTotalSec,
       timerRemainingSec,
@@ -552,6 +556,10 @@ export default function App() {
           break;
         case 'CMD_SET_PROJECTOR':
           setProjectorOpen(msg.open);
+          break;
+        case 'CMD_SET_PROJECTOR_MODE':
+          setProjectorMode(msg.mode);
+          setProjectorOpen(true);
           break;
         case 'CMD_SPOTLIGHT_SPIN':
           setProjectorOpen(true);
@@ -1156,7 +1164,10 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setProjectorOpen(true)}
+                onClick={() => {
+                  setProjectorMode(activeTab === 'restroom' ? 'restroom' : 'groups');
+                  setProjectorOpen(true);
+                }}
                 className="px-4 py-2.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 transition-all whitespace-nowrap"
               >
                 <MonitorPlay className="w-4 h-4" />
@@ -1256,6 +1267,10 @@ export default function App() {
               onClearQueue={() => void handleClearQueue()}
               onResetQuarter={handleResetQuarter}
               onOpenHistory={(s) => setHistoryStudentId(s.id)}
+              onOpenRestroomProjector={() => {
+                setProjectorMode('restroom');
+                setProjectorOpen(true);
+              }}
               onExportFullYearCSV={() => void handleExportFullYearCSV()}
               onToast={showToast}
             />
@@ -1374,6 +1389,8 @@ export default function App() {
       {/* Overlays & Modals */}
       <ProjectorOverlay
         isOpen={projectorOpen}
+        projectorMode={projectorMode}
+        onChangeProjectorMode={setProjectorMode}
         onClose={() => setProjectorOpen(false)}
         onOpenRemote={handleOpenRemoteWindow}
         sections={sections}
@@ -1406,6 +1423,7 @@ export default function App() {
         onUpdateSettings={(patch) => void updateClassroomSettings(patch, teacherEmail)}
         onUsePass={(s) => void handleUsePass(s)}
         onMarkReturned={(s) => void handleMarkReturned(s)}
+        onToggleQueue={(s) => void handleToggleQueue(s)}
       />
 
       <PassHistoryModal

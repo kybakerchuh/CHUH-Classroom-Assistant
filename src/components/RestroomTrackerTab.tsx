@@ -10,6 +10,7 @@ import {
   ArrowDown,
   X,
   Plus,
+  MonitorPlay,
 } from 'lucide-react';
 import { QUARTERS } from '../constants';
 import {
@@ -46,6 +47,7 @@ interface RestroomTrackerTabProps {
   onClearQueue: () => void;
   onResetQuarter: () => void;
   onOpenHistory: (student: StudentRecord) => void;
+  onOpenRestroomProjector: () => void;
   onExportFullYearCSV: () => void;
   onToast: (msg: string, type?: 'success' | 'error') => void;
 }
@@ -68,6 +70,7 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
   onClearQueue,
   onResetQuarter,
   onOpenHistory,
+  onOpenRestroomProjector,
   onExportFullYearCSV,
   onToast,
 }) => {
@@ -154,21 +157,32 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 bg-black p-1.5 rounded-xl border border-neutral-800 self-start lg:self-auto shrink-0">
-            {QUARTERS.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => onSwitchQuarter(q)}
-                className={`px-5 py-3 font-black text-base rounded-lg transition-all whitespace-nowrap ${
-                  activeQuarter === q
-                    ? 'bg-yellow-400 text-black shadow-md'
-                    : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                Quarter {q.replace('Q', '')}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 bg-black p-1.5 rounded-xl border border-neutral-800">
+              {QUARTERS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => onSwitchQuarter(q)}
+                  className={`px-5 py-3 font-black text-base rounded-lg transition-all whitespace-nowrap ${
+                    activeQuarter === q
+                      ? 'bg-yellow-400 text-black shadow-md'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  Quarter {q.replace('Q', '')}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenRestroomProjector}
+              className="px-5 py-3.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-black text-base rounded-xl shadow-lg flex items-center gap-2 transition-all whitespace-nowrap"
+            >
+              <MonitorPlay className="w-5 h-5" />
+              <span>Restroom Projector</span>
+            </button>
           </div>
         </div>
 
