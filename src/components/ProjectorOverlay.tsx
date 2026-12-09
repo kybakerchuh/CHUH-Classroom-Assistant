@@ -210,7 +210,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     : 'text-neutral-300 hover:text-white'
                 }`}
               >
-                🎨 Groups
+                🎨 Color Groups
               </button>
               <button
                 type="button"
@@ -221,7 +221,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     : 'text-neutral-300 hover:text-white'
                 }`}
               >
-                🚦 Restroom
+                🚦 Restroom Tracker
               </button>
             </div>
           </div>

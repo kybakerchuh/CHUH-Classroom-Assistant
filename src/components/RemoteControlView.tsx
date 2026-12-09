@@ -225,28 +225,28 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <div className="flex items-center gap-2 bg-black border border-neutral-800 rounded-xl p-1">
             <button
               type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'groups' })}
-              className={`py-2 px-3 rounded-xl font-black text-xs sm:text-sm border transition-all whitespace-nowrap ${
+              className={`flex-1 py-2 px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
                 projectorMode === 'groups'
-                  ? 'bg-yellow-400 text-black border-yellow-400 shadow-sm'
-                  : 'bg-black text-neutral-300 border-neutral-800 hover:border-yellow-400/40 hover:text-white'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-300 hover:text-white'
               }`}
             >
-              🎨 Groups Projector
+              🎨 Color Groups
             </button>
             <button
               type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'restroom' })}
-              className={`py-2 px-3 rounded-xl font-black text-xs sm:text-sm border transition-all whitespace-nowrap ${
+              className={`flex-1 py-2 px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
                 projectorMode === 'restroom'
-                  ? 'bg-yellow-400 text-black border-yellow-400 shadow-sm'
-                  : 'bg-black text-neutral-300 border-neutral-800 hover:border-yellow-400/40 hover:text-white'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-300 hover:text-white'
               }`}
             >
-              🚦 Restroom Projector
+              🚦 Restroom Tracker
             </button>
           </div>
         </header>

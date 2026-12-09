@@ -1267,10 +1267,6 @@ export default function App() {
               onClearQueue={() => void handleClearQueue()}
               onResetQuarter={handleResetQuarter}
               onOpenHistory={(s) => setHistoryStudentId(s.id)}
-              onOpenRestroomProjector={() => {
-                setProjectorMode('restroom');
-                setProjectorOpen(true);
-              }}
               onExportFullYearCSV={() => void handleExportFullYearCSV()}
               onToast={showToast}
             />
