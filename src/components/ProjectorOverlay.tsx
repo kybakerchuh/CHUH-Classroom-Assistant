@@ -680,28 +680,30 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       {/* Projector Quick Restroom Modal */}
       {showRestroomModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-7 max-w-lg w-full space-y-4 shadow-2xl animate-popIn relative">
+          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-6 sm:p-8 max-w-3xl w-full space-y-5 shadow-2xl animate-popIn relative">
             <button
               type="button"
               onClick={() => setShowRestroomModal(false)}
-              className="absolute top-4 right-4 text-neutral-400 hover:text-white"
+              className="absolute top-5 right-5 text-neutral-400 hover:text-white"
             >
-              <X className="w-6 h-6" />
+              <X className="w-8 h-8" />
             </button>
-            <div className="flex items-center gap-3 border-b border-neutral-800 pb-3 pr-8">
-              <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center font-black text-xl">
+            <div className="flex items-center gap-4 border-b border-neutral-800 pb-4 pr-12">
+              <div className="w-14 h-14 rounded-2xl bg-yellow-400 text-black flex items-center justify-center font-black text-3xl shrink-0">
                 🚻
               </div>
               <div>
-                <h3 className="text-xl font-black text-white">Whiteboard Restroom Pass</h3>
-                <p className="text-xs text-yellow-300 font-bold">
+                <h3 className="text-3xl sm:text-4xl font-black text-white">
+                  Whiteboard Restroom Pass
+                </h3>
+                <p className="text-base sm:text-lg text-yellow-300 font-bold mt-0.5">
                   Active Quarter: {config.activeQuarter} (4 Passes / Qtr)
                 </p>
               </div>
             </div>
 
             {someoneIsOut && (
-              <div className="bg-yellow-400/10 border border-yellow-400/45 rounded-xl px-3.5 py-2.5 text-xs font-bold text-yellow-200 flex items-center justify-between gap-2">
+              <div className="bg-yellow-400/10 border border-yellow-400/45 rounded-2xl px-5 py-3.5 text-base sm:text-lg font-bold text-yellow-200 flex items-center justify-between gap-2">
                 <span>
                   <strong className="text-yellow-300">
                     {outStudents.map((st) => st.name).join(', ')}
@@ -717,12 +719,12 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               value={restroomSearch}
               onChange={(e) => setRestroomSearch(e.target.value)}
               placeholder="Filter student name..."
-              className="w-full bg-black border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white focus:ring-2 focus:ring-yellow-400 focus:outline-none"
+              className="w-full bg-black border-2 border-neutral-700 rounded-2xl px-5 py-3.5 text-xl sm:text-2xl font-bold text-white placeholder-neutral-500 focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             />
 
-            <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+            <div className="space-y-3.5 max-h-[58vh] overflow-y-auto pr-1">
               {filteredRestroomStudents.length === 0 ? (
-                <div className="text-center py-6 text-xs text-neutral-500 font-bold">
+                <div className="text-center py-8 text-lg sm:text-xl text-neutral-400 font-bold">
                   No matching students found.
                 </div>
               ) : (
@@ -733,35 +735,35 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   return (
                     <div
                       key={s.id}
-                      className={`p-3 bg-black border rounded-xl flex items-center justify-between gap-2 ${
+                      className={`p-4 sm:p-5 bg-black border-2 rounded-2xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 ${
                         s.isCurrentlyOut
-                          ? 'border-yellow-400/80'
+                          ? 'border-yellow-400/85'
                           : queuePos
-                            ? 'border-yellow-400/45'
+                            ? 'border-yellow-400/50'
                             : 'border-neutral-800'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="font-black text-sm text-white flex items-center gap-1.5 flex-wrap">
+                        <div className="font-black text-2xl sm:text-3xl text-white flex items-center gap-2.5 flex-wrap">
                           <span className="truncate">{s.name}</span>
                           {s.isCurrentlyOut && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-black bg-yellow-400 text-black rounded">
+                            <span className="px-3 py-1 text-sm font-black bg-yellow-400 text-black rounded-lg">
                               OUT
                             </span>
                           )}
                           {s.noPass && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-black bg-rose-500 text-white rounded">
+                            <span className="px-3 py-1 text-sm font-black bg-rose-500 text-white rounded-lg">
                               NO PASS
                             </span>
                           )}
                           {!s.isCurrentlyOut && !s.noPass && queuePos && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-black font-mono bg-yellow-400 text-black rounded">
+                            <span className="px-3 py-1 text-sm font-black font-mono bg-yellow-400 text-black rounded-lg">
                               LINE #{queuePos}
                             </span>
                           )}
                         </div>
                         <div
-                          className={`text-xs font-bold font-mono ${
+                          className={`text-lg sm:text-xl font-bold font-mono mt-1 ${
                             s.noPass || qStats.remaining === 0 ? 'text-rose-400' : 'text-yellow-300'
                           }`}
                         >
@@ -774,7 +776,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                         <button
                           type="button"
                           onClick={() => onMarkReturned(s)}
-                          className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs rounded-xl shrink-0"
+                          className="px-6 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-lg sm:text-xl rounded-2xl shrink-0"
                         >
                           Return
                         </button>
@@ -783,7 +785,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                           type="button"
                           disabled={!queuePos && blockedFromPass}
                           onClick={() => onToggleQueue(s)}
-                          className={`px-3.5 py-2 font-black text-xs rounded-xl shrink-0 transition-colors ${
+                          className={`px-6 py-3.5 font-black text-lg sm:text-xl rounded-2xl shrink-0 transition-colors ${
                             !queuePos && blockedFromPass
                               ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
                               : queuePos
@@ -804,7 +806,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                           type="button"
                           disabled={blockedFromPass}
                           onClick={() => onUsePass(s)}
-                          className={`px-3.5 py-2 font-black text-xs rounded-xl shrink-0 ${
+                          className={`px-6 py-3.5 font-black text-lg sm:text-xl rounded-2xl shrink-0 ${
                             blockedFromPass
                               ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
                               : 'bg-yellow-400 hover:bg-yellow-300 text-black'
