@@ -16,13 +16,17 @@ import {
   Search,
   Sparkles,
   Timer,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
+import { COLOR_DEFINITIONS } from '../constants';
 import {
   ClassSection,
   ClassroomConfig,
   PassLightStatus,
   RestroomFilter,
+  SoundButton,
   StudentRecord,
 } from '../types';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
@@ -49,6 +53,7 @@ interface RemoteControlViewProps {
   onToggleQueue: (student: StudentRecord) => void;
   onMoveQueueItem: (index: number, direction: 'up' | 'down') => void;
   onClearQueue: () => void;
+  soundButtons: SoundButton[];
   toast: { msg: string; type: 'success' | 'error' } | null;
 }
 
@@ -72,6 +77,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   onToggleQueue,
   onMoveQueueItem,
   onClearQueue,
+  soundButtons,
   toast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -479,6 +485,59 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Quick Soundboard (Plays on Main Display) */}
+        {soundButtons.some((b) => b.kind === 'builtin' || b.kind === 'audio_url') && (
+          <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Volume2 className="w-4 h-4 text-yellow-400" />
+                <h2 className="text-base font-black text-yellow-300">
+                  Quick Soundboard
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSendCommand({ type: 'CMD_STOP_SOUNDS' })}
+                className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-bold text-xs rounded-lg border border-rose-500/30 flex items-center gap-1"
+              >
+                <VolumeX className="w-3.5 h-3.5" />
+                <span>Stop</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {soundButtons
+                .filter(
+                  (b): b is SoundButton & { kind: 'builtin' | 'audio_url' } =>
+                    b.kind === 'builtin' || b.kind === 'audio_url',
+                )
+                .map((b) => {
+                  const color = COLOR_DEFINITIONS[b.colorKey] || COLOR_DEFINITIONS.yellow;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() =>
+                        onSendCommand({
+                          type: 'CMD_PLAY_SOUND',
+                          kind: b.kind,
+                          source: b.source,
+                          label: b.label,
+                        })
+                      }
+                      className={`bg-black hover:bg-neutral-900 border ${color.cardBorder} rounded-xl px-3 py-2.5 flex items-center gap-2 text-left active:scale-[0.98] transition-all`}
+                    >
+                      <span className="text-lg shrink-0">{b.emoji}</span>
+                      <span className={`text-xs sm:text-sm font-black ${color.headerText} truncate`}>
+                        {b.label}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </section>
+        )}
 
         {/* Currently Out */}
         {outStudents.length > 0 && (

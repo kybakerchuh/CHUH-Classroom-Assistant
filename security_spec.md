@@ -1,13 +1,13 @@
 # Firestore Security Specification (`security_spec.md`)
 
 ## 1. Data Invariants
-1. **Verified Teacher Allowlist**: Only authenticated users with `email_verified == true` and an email matching `ky_baker@chuh.org` or `j_kravitz@chuh.org` (case-insensitive) may read or write any classroom, section, student, or pass log document.
+1. **Verified Teacher Allowlist**: Only authenticated users with `email_verified == true` and an email matching `ky_baker@chuh.org` or `j_kravitz@chuh.org` (case-insensitive) may read or write any classroom, section, student, pass log, or soundboard button document.
 2. **Classroom Singleton Containment**: Only the canonical classroom ID `chuh-tigers` is writable/readable.
-3. **Master Gate Relational Integrity**: Sections cannot exist without `/classrooms/{classroomId}`, students cannot exist without their parent `/sections/{sectionId}`, and passLogs cannot exist without both their parent section and referenced student.
+3. **Master Gate Relational Integrity**: Sections and soundButtons cannot exist without `/classrooms/{classroomId}`, students cannot exist without their parent `/sections/{sectionId}`, and passLogs cannot exist without both their parent section and referenced student.
 4. **Identity Integrity**: Every `updatedByEmail` and `recordedBy` field must strictly match the authenticated teacher's verified email (`request.auth.token.email`).
 5. **Temporal Integrity**: `updatedAt` and `createdAt` must equal `request.time` on writes.
 6. **Immutable Pass Logs**: `passLogs` entries are append-only audit logs (except deletion when resetting/clearing a section); `createdAt`, `studentId`, and `recordedBy` cannot be altered after creation.
-7. **Volumetric & Type Bounds**: All IDs match `^[a-zA-Z0-9_\-]+$` (`<= 64` chars), names `<= 80–100` chars, `generatedGroups <= 12`, and `q[1-4]Used` is bounded between `0` and `q[1-4]Total` (`<= 20`).
+7. **Volumetric & Type Bounds**: All IDs match `^[a-zA-Z0-9_\-]+$` (`<= 64` chars), names `<= 80–100` chars, soundboard URLs require `https://` (`<= 500` chars), `generatedGroups <= 12`, and `q[1-4]Used` is bounded between `0` and `q[1-4]Total` (`<= 20`).
 
 ## 2. The "Dirty Dozen" Attack Payloads
 1. **Unauthenticated Read/Write**: Request with `auth: null` reading `/classrooms/chuh-tigers`. -> **PERMISSION_DENIED**.

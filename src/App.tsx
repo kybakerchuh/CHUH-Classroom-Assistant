@@ -27,6 +27,7 @@ import { RemoteControlView } from './components/RemoteControlView';
 import { RestroomTrackerTab } from './components/RestroomTrackerTab';
 import { RosterTab } from './components/RosterTab';
 import { SettingsTab } from './components/SettingsTab';
+import { SoundboardTab } from './components/SoundboardTab';
 import {
   CLASSROOM_ID,
   COLOR_DEFINITIONS,
@@ -36,12 +37,14 @@ import {
 } from './constants';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
+  addSoundButton,
   addStudentsToSection,
   clearAllRostersForNewYear,
   clearSectionRestroomQueue,
   clearSectionRoster,
   createSection,
   deleteSectionWithChildren,
+  deleteSoundButton,
   deleteStudentFromSection,
   importLegacyBackupIntoFirestore,
   markStudentReturned,
@@ -61,6 +64,7 @@ import {
 } from './services/classroomService';
 import {
   ActiveTab,
+  BuiltinSoundPreset,
   ClassSection,
   ClassroomConfig,
   GroupItem,
@@ -68,13 +72,17 @@ import {
   PassLog,
   ProjectorMode,
   Quarter,
+  SoundButton,
   StudentRecord,
 } from './types';
 import {
+  playAudioSrc,
+  playBuiltinSound,
   playFanfareSound,
   playShuffleSound,
   playTickSound,
   playTimerAlarmSound,
+  stopAllBoardSounds,
 } from './utils/audio';
 import { formatDurationFromSeconds, isAllowedTeacherEmail } from './utils/formatting';
 import {
@@ -84,6 +92,12 @@ import {
   RemoteMessage,
   subscribeRemoteMessages,
 } from './utils/remoteChannel';
+import {
+  deleteLocalSoundClip,
+  getLocalSoundObjectUrl,
+  listLocalSoundClips,
+  saveLocalSoundClip,
+} from './utils/soundStorage';
 
 const DEFAULT_CONFIG: ClassroomConfig = {
   title: 'CHUH Tiger Classroom Assistant',
@@ -114,6 +128,9 @@ export default function App() {
   });
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [passLogs, setPassLogs] = useState<PassLog[]>([]);
+  const [cloudSoundButtons, setCloudSoundButtons] = useState<SoundButton[]>([]);
+  const [localSoundButtons, setLocalSoundButtons] = useState<SoundButton[]>([]);
+  const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('groups');
   const [projectorOpen, setProjectorOpen] = useState(false);
@@ -252,11 +269,48 @@ export default function App() {
       },
     );
 
+    const soundButtonsPath = `classrooms/${CLASSROOM_ID}/soundButtons`;
+    const soundButtonsQuery = query(
+      collection(db, 'classrooms', CLASSROOM_ID, 'soundButtons'),
+      orderBy('order', 'asc'),
+      limit(30),
+    );
+    const unsubSoundButtons = onSnapshot(
+      soundButtonsQuery,
+      (snap) => {
+        const list: SoundButton[] = snap.docs.map((d) => {
+          const data = d.data();
+          const kind =
+            data.kind === 'myinstants' || data.kind === 'audio_url' ? data.kind : 'builtin';
+          return {
+            id: String(data.id || d.id),
+            label: String(data.label || 'Sound'),
+            emoji: String(data.emoji || '🔊'),
+            colorKey: (data.colorKey as SoundButton['colorKey']) || 'yellow',
+            kind,
+            source: String(data.source || 'bell'),
+            order: Number(data.order ?? 0),
+            updatedByEmail: String(data.updatedByEmail || ''),
+          };
+        });
+        setCloudSoundButtons(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, soundButtonsPath);
+      },
+    );
+
     return () => {
       unsubClassroom();
       unsubSections();
+      unsubSoundButtons();
     };
   }, [isAuthorized]);
+
+  // Load locally stored MP3/audio clips from IndexedDB
+  useEffect(() => {
+    void listLocalSoundClips().then(setLocalSoundButtons);
+  }, []);
 
   // Keep activeSectionId valid when sections change
   const activeSection = useMemo(() => {
@@ -584,6 +638,19 @@ export default function App() {
         case 'CMD_TIMER_CLOSE':
           handleCloseTimer();
           break;
+        case 'CMD_PLAY_SOUND':
+          if (msg.kind === 'builtin') {
+            playBuiltinSound(msg.source as BuiltinSoundPreset);
+          } else {
+            void playAudioSrc(msg.source).catch(() =>
+              showToast(`Could not play "${msg.label}" audio link.`, 'error'),
+            );
+          }
+          break;
+        case 'CMD_STOP_SOUNDS':
+          stopAllBoardSounds();
+          setPlayingSoundId(null);
+          break;
       }
     });
 
@@ -600,6 +667,7 @@ export default function App() {
     handleAddTimerMinute,
     handleResetTimer,
     handleCloseTimer,
+    showToast,
   ]);
 
   // Broadcast live main display state whenever it changes (plus 4s heartbeat)
@@ -759,6 +827,40 @@ export default function App() {
     await updatePassLightStatus(nextStatus, teacherEmail);
     const meta = PASS_LIGHT_META[nextStatus];
     showToast(`${meta.label}: ${meta.description}`);
+  };
+
+  const handlePlaySoundButton = async (btn: SoundButton) => {
+    setPlayingSoundId(btn.id);
+    window.setTimeout(() => {
+      setPlayingSoundId((curr) => (curr === btn.id ? null : curr));
+    }, 1100);
+
+    if (btn.kind === 'builtin') {
+      playBuiltinSound(btn.source as BuiltinSoundPreset);
+      return;
+    }
+
+    if (btn.kind === 'audio_url') {
+      try {
+        await playAudioSrc(btn.source);
+      } catch {
+        showToast(`Could not play "${btn.label}" — check link or browser audio.`, 'error');
+      }
+      return;
+    }
+
+    if (btn.kind === 'local_file') {
+      const objUrl = await getLocalSoundObjectUrl(btn.source);
+      if (!objUrl) {
+        showToast(`Could not load "${btn.label}" from browser storage.`, 'error');
+        return;
+      }
+      try {
+        await playAudioSrc(objUrl);
+      } catch {
+        showToast(`Could not play "${btn.label}".`, 'error');
+      }
+    }
   };
 
   const handleToggleQueue = async (student: StudentRecord) => {
@@ -1039,6 +1141,7 @@ export default function App() {
         onToggleQueue={(s) => void handleToggleQueue(s)}
         onMoveQueueItem={(idx, dir) => void handleMoveQueueItem(idx, dir)}
         onClearQueue={() => void handleClearQueue()}
+        soundButtons={cloudSoundButtons}
         toast={toast}
       />
     );
@@ -1199,6 +1302,7 @@ export default function App() {
           {(
             [
               { id: 'groups', label: '🎨 Color Groups' },
+              { id: 'soundboard', label: '🔊 Soundboard' },
               {
                 id: 'restroom',
                 label: `🚻 Restroom Tracker (${config.activeQuarter})`,
@@ -1240,6 +1344,44 @@ export default function App() {
               students={students}
               onGenerateGroups={() => void handleGenerateGroups()}
               onUpdateGroups={(next) => void handleUpdateGroups(next)}
+              onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'soundboard' && (
+            <SoundboardTab
+              cloudButtons={cloudSoundButtons}
+              localButtons={localSoundButtons}
+              onAddCloudButton={async (input) => {
+                const created = await addSoundButton(
+                  { ...input, order: cloudSoundButtons.length + localSoundButtons.length },
+                  teacherEmail,
+                );
+                showToast(`Added "${created.label}" to Soundboard!`);
+              }}
+              onDeleteCloudButton={async (id) => {
+                await deleteSoundButton(id);
+                showToast('Removed button from Soundboard');
+              }}
+              onAddLocalClip={async (input) => {
+                const saved = await saveLocalSoundClip({
+                  ...input,
+                  order: cloudSoundButtons.length + localSoundButtons.length,
+                });
+                setLocalSoundButtons((prev) => [...prev, saved]);
+                showToast(`Saved "${saved.label}" clip to Soundboard!`);
+              }}
+              onDeleteLocalClip={async (id) => {
+                await deleteLocalSoundClip(id);
+                setLocalSoundButtons((prev) => prev.filter((b) => b.id !== id));
+                showToast('Removed audio clip');
+              }}
+              onPlayButton={(btn) => void handlePlaySoundButton(btn)}
+              onStopAll={() => {
+                stopAllBoardSounds();
+                setPlayingSoundId(null);
+              }}
+              playingId={playingSoundId}
               onToast={showToast}
             />
           )}

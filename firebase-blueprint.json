@@ -241,6 +241,60 @@
         "recordedBy",
         "createdAt"
       ]
+    },
+    "SoundButton": {
+      "title": "SoundButton",
+      "description": "Custom classroom soundboard button (built-in preset, MyInstants embed URL, or direct HTTPS audio URL).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "emoji": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "colorKey": {
+          "type": "string",
+          "enum": ["red", "orange", "blue", "yellow", "green", "purple"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["builtin", "myinstants", "audio_url"]
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "order": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "emoji",
+        "colorKey",
+        "kind",
+        "source",
+        "order",
+        "updatedAt",
+        "updatedByEmail"
+      ]
     }
   },
   "firestore": {
@@ -259,6 +313,10 @@
     "/classrooms/{classroomId}/sections/{sectionId}/passLogs/{logId}": {
       "schema": { "$ref": "#/entities/PassLog" },
       "description": "Timestamped restroom pass event history for a class period."
+    },
+    "/classrooms/{classroomId}/soundButtons/{buttonId}": {
+      "schema": { "$ref": "#/entities/SoundButton" },
+      "description": "Shared favorite classroom soundboard buttons."
     }
   }
 }

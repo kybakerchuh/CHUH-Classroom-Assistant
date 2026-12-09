@@ -1,13 +1,56 @@
+import { BuiltinSoundPreset } from '../types';
+
+const activeAudioElements = new Set<HTMLAudioElement>();
+const activeContexts = new Set<AudioContext>();
+
 function createAudioContext(): AudioContext | null {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
-    return AudioCtx ? new AudioCtx() : null;
+    if (!AudioCtx) return null;
+    const ctx = new AudioCtx();
+    activeContexts.add(ctx);
+    return ctx;
   } catch {
     return null;
   }
+}
+
+export function stopAllBoardSounds(): void {
+  activeAudioElements.forEach((audio) => {
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+  activeAudioElements.clear();
+
+  activeContexts.forEach((ctx) => {
+    try {
+      if (ctx.state !== 'closed') {
+        void ctx.close();
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+  activeContexts.clear();
+}
+
+export async function playAudioSrc(src: string): Promise<void> {
+  const audio = new Audio(src);
+  activeAudioElements.add(audio);
+  audio.addEventListener('ended', () => {
+    activeAudioElements.delete(audio);
+  });
+  audio.addEventListener('error', () => {
+    activeAudioElements.delete(audio);
+  });
+  await audio.play();
 }
 
 export function playTickSound(): void {
@@ -98,4 +141,279 @@ export function playShuffleSound(): void {
   } catch {
     // Audio playback blocked or unavailable
   }
+}
+
+function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
+  const sampleRate = ctx.sampleRate;
+  const length = Math.floor(sampleRate * durationSec);
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  return buffer;
+}
+
+export function playBuiltinSound(preset: BuiltinSoundPreset): void {
+  const ctx = createAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  try {
+    switch (preset) {
+      case 'bell': {
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.22, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.75);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.78);
+        });
+        break;
+      }
+
+      case 'ding': {
+        [987.77, 1318.51].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+          gain.gain.setValueAtTime(0.2, now + idx * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.48);
+        });
+        break;
+      }
+
+      case 'buzzer': {
+        [145, 152].forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.linearRampToValueAtTime(freq * 0.88, now + 0.55);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.62);
+        });
+        break;
+      }
+
+      case 'drumroll': {
+        const buffer = createNoiseBuffer(ctx, 1.45);
+        for (let i = 0; i < 18; i++) {
+          const t = now + i * 0.068;
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1600, t);
+          const gain = ctx.createGain();
+          const vol = 0.06 + (i / 18) * 0.18;
+          gain.gain.setValueAtTime(vol, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start(t, 0, 0.06);
+        }
+        // Final crash accent
+        const crash = ctx.createBufferSource();
+        crash.buffer = buffer;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(2400, now + 1.25);
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.28, now + 1.25);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + 1.85);
+        crash.connect(hp);
+        hp.connect(cg);
+        cg.connect(ctx.destination);
+        crash.start(now + 1.25, 0, 0.65);
+        break;
+      }
+
+      case 'tada': {
+        const chord = [523.25, 659.25, 783.99, 1046.5];
+        chord.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const startAt = idx < 3 ? now + idx * 0.07 : now + 0.24;
+          const dur = idx === 3 ? 0.85 : 0.4;
+          osc.frequency.setValueAtTime(freq, startAt);
+          gain.gain.setValueAtTime(0.16, startAt);
+          gain.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(startAt);
+          osc.stop(startAt + dur + 0.05);
+        });
+        break;
+      }
+
+      case 'applause': {
+        const buffer = createNoiseBuffer(ctx, 1.6);
+        for (let i = 0; i < 16; i++) {
+          const t = now + i * 0.085 + Math.random() * 0.025;
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1100 + Math.random() * 900, t);
+          filter.Q.setValueAtTime(1.2, t);
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.15, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start(t, Math.random() * 0.5, 0.15);
+        }
+        break;
+      }
+
+      case 'airhorn': {
+        const bursts = [
+          { start: 0, dur: 0.16 },
+          { start: 0.2, dur: 0.16 },
+          { start: 0.42, dur: 0.52 },
+        ];
+        bursts.forEach(({ start, dur }) => {
+          [440, 554.37, 659.25].forEach((freq) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now + start);
+            gain.gain.setValueAtTime(0.085, now + start);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + start);
+            osc.stop(now + start + dur + 0.02);
+          });
+        });
+        break;
+      }
+
+      case 'trombone': {
+        const notes = [
+          { freq: 311.13, start: 0, dur: 0.28 },
+          { freq: 293.66, start: 0.32, dur: 0.28 },
+          { freq: 277.18, start: 0.64, dur: 0.28 },
+          { freq: 261.63, start: 0.96, dur: 0.72, slideTo: 233.08 },
+        ];
+        notes.forEach(({ freq, start, dur, slideTo }) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now + start);
+          if (slideTo) {
+            osc.frequency.linearRampToValueAtTime(slideTo, now + start + dur);
+          }
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(950, now + start);
+          gain.gain.setValueAtTime(0.14, now + start);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+          osc.connect(lp);
+          lp.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + start);
+          osc.stop(now + start + dur + 0.03);
+        });
+        break;
+      }
+    }
+  } catch {
+    // Audio playback blocked or unavailable
+  }
+}
+
+export interface ParsedSoundInput {
+  kind: 'myinstants' | 'audio_url';
+  source: string;
+  suggestedLabel: string;
+}
+
+function slugToTitle(slug: string): string {
+  const cleaned = slug.replace(/-\d+$/, '').replace(/[-_]+/g, ' ').trim();
+  if (!cleaned) return 'MyInstants Sound';
+  return cleaned
+    .split(/\s+/)
+    .slice(0, 5)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
+    .slice(0, 50);
+}
+
+export function parseSoundUrlOrEmbed(rawInput: string): ParsedSoundInput | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  // If user pasted an <iframe> embed code, extract its src="..."
+  const iframeSrcMatch = trimmed.match(/src\s*=\s*["'](https?:\/\/[^"']+)["']/i);
+  const candidate = (iframeSrcMatch ? iframeSrcMatch[1] : trimmed).trim();
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(candidate);
+  } catch {
+    return null;
+  }
+
+  if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+    return null;
+  }
+
+  // Upgrade http -> https cleanly if needed
+  const host = parsedUrl.hostname.toLowerCase();
+  if (host === 'myinstants.com' || host.endsWith('.myinstants.com')) {
+    // Direct MP3 link hosted on myinstants
+    if (/\.mp3($|\?)/i.test(parsedUrl.pathname)) {
+      const baseName = parsedUrl.pathname.split('/').pop()?.replace(/\.mp3$/i, '') || 'sound';
+      return {
+        kind: 'audio_url',
+        source: `https://${parsedUrl.hostname}${parsedUrl.pathname}`.slice(0, 500),
+        suggestedLabel: slugToTitle(baseName),
+      };
+    }
+
+    // Standard MyInstants sound page or embed path: /en/instant/<slug>/ or /instant/<slug>/embed/
+    const instantMatch = parsedUrl.pathname.match(/\/instant\/([a-zA-Z0-9_\-]+)/i);
+    if (instantMatch && instantMatch[1]) {
+      const slug = instantMatch[1];
+      return {
+        kind: 'myinstants',
+        source: `https://www.myinstants.com/instant/${slug}/embed/`.slice(0, 500),
+        suggestedLabel: slugToTitle(slug),
+      };
+    }
+
+    return null;
+  }
+
+  // Any other direct HTTPS audio URL
+  if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+    const safeHttps = candidate.replace(/^http:\/\//i, 'https://').slice(0, 500);
+    const fileStem = parsedUrl.pathname.split('/').pop()?.replace(/\.[a-z0-9]+$/i, '') || '';
+    return {
+      kind: 'audio_url',
+      source: safeHttps,
+      suggestedLabel: fileStem ? slugToTitle(fileStem) : 'Custom Audio',
+    };
+  }
+
+  return null;
 }

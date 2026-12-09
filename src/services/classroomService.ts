@@ -6,6 +6,7 @@ import {
   limit,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
   WriteBatch,
@@ -14,10 +15,12 @@ import { CLASSROOM_ID, DEFAULT_TEACHER_SECTIONS } from '../constants';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ClassroomConfig,
+  ColorKey,
   GroupItem,
   PassLightStatus,
   Quarter,
   RemainderStrategy,
+  SoundButton,
   StudentRecord,
 } from '../types';
 import { getQuarterPassStats, getQuarterUsedField, sanitizeFirestoreId } from '../utils/formatting';
@@ -34,6 +37,8 @@ const passLogsColRef = (sectionId: string) =>
   collection(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'passLogs');
 const passLogDocRef = (sectionId: string, logId: string) =>
   doc(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'passLogs', logId);
+const soundButtonDocRef = (buttonId: string) =>
+  doc(db, 'classrooms', CLASSROOM_ID, 'soundButtons', buttonId);
 
 function createUniqueId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -809,5 +814,60 @@ export async function importLegacyBackupIntoFirestore(
     return importedStudents;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function addSoundButton(
+  input: {
+    label: string;
+    emoji: string;
+    colorKey: ColorKey;
+    kind: 'builtin' | 'myinstants' | 'audio_url';
+    source: string;
+    order: number;
+  },
+  email: string,
+): Promise<SoundButton> {
+  const buttonId = createUniqueId('snd');
+  const path = `classrooms/${CLASSROOM_ID}/soundButtons/${buttonId}`;
+  const cleanLabel = input.label.trim().slice(0, 50) || 'Sound Button';
+  const cleanEmoji = input.emoji.trim().slice(0, 16) || '🔊';
+  const cleanSource = input.source.trim().slice(0, 500);
+  const safeOrder = Math.min(500, Math.max(0, Math.floor(input.order)));
+
+  try {
+    await setDoc(soundButtonDocRef(buttonId), {
+      id: buttonId,
+      label: cleanLabel,
+      emoji: cleanEmoji,
+      colorKey: input.colorKey,
+      kind: input.kind,
+      source: cleanSource,
+      order: safeOrder,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+
+    return {
+      id: buttonId,
+      label: cleanLabel,
+      emoji: cleanEmoji,
+      colorKey: input.colorKey,
+      kind: input.kind,
+      source: cleanSource,
+      order: safeOrder,
+      updatedByEmail: email,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteSoundButton(buttonId: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/soundButtons/${buttonId}`;
+  try {
+    await deleteDoc(soundButtonDocRef(buttonId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

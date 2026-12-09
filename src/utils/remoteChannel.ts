@@ -37,7 +37,9 @@ export type RemoteMessage =
   | { type: 'CMD_TIMER_TOGGLE' }
   | { type: 'CMD_TIMER_ADD_MIN' }
   | { type: 'CMD_TIMER_RESET' }
-  | { type: 'CMD_TIMER_CLOSE' };
+  | { type: 'CMD_TIMER_CLOSE' }
+  | { type: 'CMD_PLAY_SOUND'; kind: 'builtin' | 'audio_url'; source: string; label: string }
+  | { type: 'CMD_STOP_SOUNDS' };
 
 export function postRemoteMessage(msg: RemoteMessage): void {
   if (typeof window === 'undefined') return;

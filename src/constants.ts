@@ -1,4 +1,10 @@
-import { ColorDefinition, ColorKey, PassLightStatus, Quarter } from './types';
+import {
+  BuiltinSoundPreset,
+  ColorDefinition,
+  ColorKey,
+  PassLightStatus,
+  Quarter,
+} from './types';
 
 export const CLASSROOM_ID = 'chuh-tigers';
 
@@ -98,6 +104,75 @@ export const COLOR_DEFINITIONS: Record<ColorKey, ColorDefinition> = {
     headerText: 'text-purple-400',
   },
 };
+
+export interface SoundPresetMeta {
+  key: BuiltinSoundPreset;
+  label: string;
+  emoji: string;
+  colorKey: ColorKey;
+  description: string;
+}
+
+export const SOUND_PRESETS: SoundPresetMeta[] = [
+  {
+    key: 'bell',
+    label: 'Class Bell',
+    emoji: '🔔',
+    colorKey: 'yellow',
+    description: 'Clear two-tone attention chime',
+  },
+  {
+    key: 'ding',
+    label: 'Correct Ding',
+    emoji: '✅',
+    colorKey: 'green',
+    description: 'Bright answer chime',
+  },
+  {
+    key: 'buzzer',
+    label: 'Wrong Buzzer',
+    emoji: '❌',
+    colorKey: 'red',
+    description: 'Game-show buzzer',
+  },
+  {
+    key: 'drumroll',
+    label: 'Drumroll',
+    emoji: '🥁',
+    colorKey: 'orange',
+    description: 'Snare drum buildup',
+  },
+  {
+    key: 'tada',
+    label: 'Ta-Da!',
+    emoji: '🎉',
+    colorKey: 'blue',
+    description: 'Victory fanfare chord',
+  },
+  {
+    key: 'applause',
+    label: 'Applause',
+    emoji: '👏',
+    colorKey: 'purple',
+    description: 'Crowd clap burst',
+  },
+  {
+    key: 'airhorn',
+    label: 'Airhorn',
+    emoji: '📣',
+    colorKey: 'red',
+    description: 'Celebration horn',
+  },
+  {
+    key: 'trombone',
+    label: 'Sad Trombone',
+    emoji: '🎺',
+    colorKey: 'blue',
+    description: 'Wah-wah-wah-waaaah',
+  },
+];
+
+export const SOUND_EMOJIS = ['🔊', '🔔', '🎉', '🥁', '👏', '📣', '✅', '❌', '😂', '🔥', '🏆', '🎺'];
 
 export interface SeedSectionPreset {
   id: string;

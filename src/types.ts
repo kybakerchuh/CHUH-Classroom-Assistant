@@ -81,7 +81,30 @@ export interface PassLog {
   createdAtMs?: number;
 }
 
-export type ActiveTab = 'groups' | 'restroom' | 'roster' | 'settings';
+export type BuiltinSoundPreset =
+  | 'bell'
+  | 'ding'
+  | 'buzzer'
+  | 'drumroll'
+  | 'tada'
+  | 'applause'
+  | 'airhorn'
+  | 'trombone';
+
+export type SoundButtonKind = 'builtin' | 'myinstants' | 'audio_url' | 'local_file';
+
+export interface SoundButton {
+  id: string;
+  label: string;
+  emoji: string;
+  colorKey: ColorKey;
+  kind: SoundButtonKind;
+  source: string;
+  order: number;
+  updatedByEmail: string;
+}
+
+export type ActiveTab = 'groups' | 'soundboard' | 'restroom' | 'roster' | 'settings';
 
 export type RestroomFilter = 'all' | 'out' | 'queued' | 'nopass' | 'low';
 

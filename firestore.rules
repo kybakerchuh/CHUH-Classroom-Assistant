@@ -158,6 +158,27 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidSoundButton(data, buttonId) {
+      return data.keys().hasAll([
+          'id', 'label', 'emoji', 'colorKey', 'kind', 'source', 'order', 'updatedAt', 'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'emoji', 'colorKey', 'kind', 'source', 'order', 'updatedAt', 'updatedByEmail'
+        ])
+        && isValidId(data.id)
+        && data.id == buttonId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 50
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.colorKey in ['red', 'orange', 'blue', 'yellow', 'green', 'purple']
+        && data.kind in ['builtin', 'myinstants', 'audio_url']
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 500
+        && (data.kind == 'builtin' || data.source.matches('^https://.*'))
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && isOwnAuditEmail(data.updatedByEmail);
+    }
+
     // --- COLLECTION RULES ---
     match /classrooms/{classroomId} {
       allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers';
@@ -266,6 +287,25 @@ service cloud.firestore {
           allow update: if false;
           allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(logId);
         }
+      }
+
+      match /soundButtons/{buttonId} {
+        allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(buttonId);
+        allow list: if isAllowedTeacher() && classroomId == 'chuh-tigers';
+        allow create: if isAllowedTeacher()
+          && classroomId == 'chuh-tigers'
+          && isValidId(buttonId)
+          && isValidSoundButton(incoming(), buttonId)
+          && classroomExists(classroomId);
+        allow update: if isAllowedTeacher()
+          && classroomId == 'chuh-tigers'
+          && isValidId(buttonId)
+          && isValidSoundButton(incoming(), buttonId)
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'emoji', 'colorKey', 'kind', 'source', 'order', 'updatedAt', 'updatedByEmail'
+          ]);
+        allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(buttonId);
       }
     }
   }
