@@ -1,4 +1,4 @@
-import { ColorDefinition, ColorKey, Quarter } from './types';
+import { ColorDefinition, ColorKey, PassLightStatus, Quarter } from './types';
 
 export const CLASSROOM_ID = 'chuh-tigers';
 
@@ -8,6 +8,36 @@ export const ALLOWED_TEACHER_EMAILS = [
 ] as const;
 
 export const QUARTERS: Quarter[] = ['Q1', 'Q2', 'Q3', 'Q4'];
+
+export interface PassLightMeta {
+  status: PassLightStatus;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const PASS_LIGHT_ORDER: PassLightStatus[] = ['green', 'yellow', 'red'];
+
+export const PASS_LIGHT_META: Record<PassLightStatus, PassLightMeta> = {
+  green: {
+    status: 'green',
+    label: 'Green Light',
+    shortLabel: 'Green',
+    description: 'Anyone can ask for a pass',
+  },
+  yellow: {
+    status: 'yellow',
+    label: 'Yellow Light',
+    shortLabel: 'Yellow',
+    description: 'Only if work is done',
+  },
+  red: {
+    status: 'red',
+    label: 'Red Light',
+    shortLabel: 'Red',
+    description: 'No passes right now',
+  },
+};
 
 export const COLOR_PALETTE_ORDER: ColorKey[] = [
   'red',

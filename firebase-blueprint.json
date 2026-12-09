@@ -15,6 +15,11 @@
           "description": "Active academic quarter.",
           "enum": ["Q1", "Q2", "Q3", "Q4"]
         },
+        "passLightStatus": {
+          "type": "string",
+          "description": "Classroom restroom pass traffic light mode (red, yellow, or green).",
+          "enum": ["green", "yellow", "red"]
+        },
         "targetGroupSize": {
           "type": "integer",
           "description": "Target students per color group (1 to 20)."

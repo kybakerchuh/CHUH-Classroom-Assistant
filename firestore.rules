@@ -59,11 +59,12 @@ service cloud.firestore {
           'remainderStrategy', 'forceExactGroupCount', 'seeded', 'updatedAt', 'updatedByEmail'
         ])
         && data.keys().hasOnly([
-          'title', 'activeQuarter', 'targetGroupSize', 'targetGroupCount',
+          'title', 'activeQuarter', 'passLightStatus', 'targetGroupSize', 'targetGroupCount',
           'remainderStrategy', 'forceExactGroupCount', 'seeded', 'updatedAt', 'updatedByEmail'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
         && data.activeQuarter in ['Q1', 'Q2', 'Q3', 'Q4']
+        && (!('passLightStatus' in data) || data.passLightStatus in ['green', 'yellow', 'red'])
         && data.targetGroupSize is int && data.targetGroupSize >= 1 && data.targetGroupSize <= 20
         && data.targetGroupCount is int && data.targetGroupCount >= 1 && data.targetGroupCount <= 12
         && data.remainderStrategy in ['distribute', 'extra']
@@ -170,13 +171,14 @@ service cloud.firestore {
         && incoming().seeded == existing().seeded
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['activeQuarter', 'updatedAt', 'updatedByEmail']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['passLightStatus', 'updatedAt', 'updatedByEmail']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'targetGroupSize', 'targetGroupCount', 'remainderStrategy',
             'forceExactGroupCount', 'updatedAt', 'updatedByEmail'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt', 'updatedByEmail']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'activeQuarter', 'targetGroupSize', 'targetGroupCount',
+            'title', 'activeQuarter', 'passLightStatus', 'targetGroupSize', 'targetGroupCount',
             'remainderStrategy', 'forceExactGroupCount', 'updatedAt', 'updatedByEmail'
           ])
         );

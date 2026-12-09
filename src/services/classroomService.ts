@@ -15,6 +15,7 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ClassroomConfig,
   GroupItem,
+  PassLightStatus,
   Quarter,
   RemainderStrategy,
   StudentRecord,
@@ -61,6 +62,7 @@ export async function seedDefaultClassroom(email: string, resetExisting = false)
       batch.set(classroomDocRef(), {
         title: 'CHUH Tiger Classroom Assistant',
         activeQuarter: 'Q1',
+        passLightStatus: 'green',
         targetGroupSize: 4,
         targetGroupCount: 4,
         remainderStrategy: 'distribute',
@@ -144,6 +146,22 @@ export async function updateClassroomQuarter(quarter: Quarter, email: string): P
   try {
     await updateDoc(classroomDocRef(), {
       activeQuarter: quarter,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updatePassLightStatus(
+  passLightStatus: PassLightStatus,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}`;
+  try {
+    await updateDoc(classroomDocRef(), {
+      passLightStatus,
       updatedAt: serverTimestamp(),
       updatedByEmail: email,
     });
@@ -694,6 +712,7 @@ export async function importLegacyBackupIntoFirestore(
       batch.set(classroomDocRef(), {
         title: 'CHUH Tiger Classroom Assistant',
         activeQuarter,
+        passLightStatus: 'green',
         targetGroupSize: Math.min(20, Math.max(1, Number(rawState.settings?.targetGroupSize) || 4)),
         targetGroupCount: Math.min(12, Math.max(1, Number(rawState.settings?.targetGroupCount) || 4)),
         remainderStrategy: rawState.settings?.remainderStrategy === 'extra' ? 'extra' : 'distribute',

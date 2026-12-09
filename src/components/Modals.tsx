@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { X, AlertTriangle } from 'lucide-react';
+import { X, AlertTriangle, ExternalLink, Copy } from 'lucide-react';
 import { QUARTERS } from '../constants';
 import { PassLog, Quarter, StudentRecord } from '../types';
 import { playFanfareSound, playTickSound } from '../utils/audio';
@@ -362,3 +362,71 @@ export const EditSectionModal: React.FC<EditSectionModalProps> = ({
     </div>
   );
 };
+
+interface RemoteFallbackModalProps {
+  remoteUrl: string | null;
+  onClose: () => void;
+  onCopySuccess: () => void;
+}
+
+export const RemoteFallbackModal: React.FC<RemoteFallbackModalProps> = ({
+  remoteUrl,
+  onClose,
+  onCopySuccess,
+}) => {
+  if (!remoteUrl) return null;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(remoteUrl);
+      onCopySuccess();
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+      <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl animate-popIn relative">
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-4 right-4 text-neutral-400 hover:text-white"
+        >
+          <X className="w-6 h-6" />
+        </button>
+
+        <div className="space-y-1.5 pr-6">
+          <h3 className="text-xl font-black text-white">Open Primary Screen Remote</h3>
+          <p className="text-sm text-neutral-300 leading-relaxed">
+            Your browser blocked the automatic pop-up window. Click below to open the Remote
+            Control in a separate window or tab, then drag it onto your primary screen.
+          </p>
+        </div>
+
+        <div className="space-y-2.5">
+          <a
+            href={remoteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onClose}
+            className="w-full py-3 px-4 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all"
+          >
+            <ExternalLink className="w-4 h-4" />
+            <span>Open Remote Window</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="w-full py-2.5 px-4 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-bold text-sm rounded-xl border border-yellow-400/35 flex items-center justify-center gap-2 transition-colors"
+          >
+            <Copy className="w-4 h-4" />
+            <span>Copy Remote Link</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+

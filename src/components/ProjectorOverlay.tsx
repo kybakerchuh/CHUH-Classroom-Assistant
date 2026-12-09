@@ -1,54 +1,87 @@
-import React, { useEffect, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
-import { RefreshCw, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { ExternalLink, RefreshCw, X } from 'lucide-react';
 import { COLOR_DEFINITIONS } from '../constants';
-import { ClassSection, ClassroomConfig, GroupItem, StudentRecord } from '../types';
-import { playFanfareSound, playTickSound, playTimerAlarmSound } from '../utils/audio';
+import {
+  ClassSection,
+  ClassroomConfig,
+  GroupItem,
+  PassLightStatus,
+  StudentRecord,
+} from '../types';
 import { getQuarterPassStats } from '../utils/formatting';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
+import { PassTrafficLightBanner } from './PassTrafficLight';
+
+export interface SpotlightWinnerInfo {
+  id: string;
+  name: string;
+  groupName: string;
+  groupId: string;
+}
 
 interface ProjectorOverlayProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenRemote: () => void;
   sections: ClassSection[];
   activeSection: ClassSection | null;
   onSwitchSection: (sectionId: string) => void;
   students: StudentRecord[];
   config: ClassroomConfig;
   nowMs: number;
+  spotlightId: string | null;
+  spotlightWinner: SpotlightWinnerInfo | null;
+  isSpinning: boolean;
+  onSpotlightSpin: () => void;
+  onClearSpotlight: () => void;
+  showTimerBanner: boolean;
+  timerTotalSec: number;
+  timerRemainingSec: number;
+  isTimerRunning: boolean;
+  onStartTimer: (seconds: number) => void;
+  onToggleTimer: () => void;
+  onAddTimerMinute: () => void;
+  onResetTimer: () => void;
+  onCloseTimer: () => void;
+  onUpdatePassLight: (status: PassLightStatus) => void;
   onGenerateGroups: () => void;
   onUpdateGroups: (groups: GroupItem[]) => void;
   onUpdateSettings: (patch: Partial<ClassroomConfig>) => void;
   onUsePass: (student: StudentRecord) => void;
   onMarkReturned: (student: StudentRecord) => void;
-  onToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
 export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   isOpen,
   onClose,
+  onOpenRemote,
   sections,
   activeSection,
   onSwitchSection,
   students,
   config,
   nowMs,
+  spotlightId,
+  spotlightWinner,
+  isSpinning,
+  onSpotlightSpin,
+  onClearSpotlight,
+  showTimerBanner,
+  timerTotalSec,
+  timerRemainingSec,
+  isTimerRunning,
+  onStartTimer,
+  onToggleTimer,
+  onAddTimerMinute,
+  onResetTimer,
+  onCloseTimer,
+  onUpdatePassLight,
   onGenerateGroups,
   onUpdateGroups,
   onUpdateSettings,
   onUsePass,
   onMarkReturned,
-  onToast,
 }) => {
-  const [spotlightId, setSpotlightId] = useState<string | null>(null);
-  const [spotlightWinner, setSpotlightWinner] = useState<{
-    id: string;
-    name: string;
-    groupName: string;
-    groupId: string;
-  } | null>(null);
-  const [isSpinning, setIsSpinning] = useState(false);
-
   const [showRestroomModal, setShowRestroomModal] = useState(false);
   const [restroomSearch, setRestroomSearch] = useState('');
 
@@ -57,38 +90,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   const [customMin, setCustomMin] = useState(5);
   const [customSec, setCustomSec] = useState(0);
 
-  const [showTimerBanner, setShowTimerBanner] = useState(false);
-  const [timerTotalSec, setTimerTotalSec] = useState(0);
-  const [timerRemainingSec, setTimerRemainingSec] = useState(0);
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
-
   const [dragInfo, setDragInfo] = useState<{ groupIdx: number; studentIdx: number } | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-
-  const spinTimeoutRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!isTimerRunning || timerRemainingSec <= 0) return;
-    const id = window.setInterval(() => {
-      setTimerRemainingSec((prev) => {
-        if (prev <= 1) {
-          setIsTimerRunning(false);
-          playTimerAlarmSound();
-          void confetti({ particleCount: 60, spread: 80, origin: { y: 0.3 } });
-          onToast('Time is Up!', 'error');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [isTimerRunning, timerRemainingSec, onToast]);
-
-  useEffect(() => {
-    return () => {
-      if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current);
-    };
-  }, []);
 
   if (!isOpen) return null;
 
@@ -98,65 +101,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   const outStudents = students.filter((s) => s.isCurrentlyOut);
   const groups = activeSection?.generatedGroups ?? [];
 
-  const handleSpotlightSpin = () => {
-    if (isSpinning) return;
-    const entries: Array<{ id: string; name: string; groupName: string; groupId: string }> = [];
-    groups.forEach((g) => {
-      g.studentIds.forEach((sid) => {
-        const st = studentById.get(sid);
-        if (st) {
-          entries.push({ id: st.id, name: st.name, groupName: g.name, groupId: g.id });
-        }
-      });
-    });
-
-    if (entries.length === 0) {
-      onToast('No grouped students available to pick from!', 'error');
-      return;
-    }
-
-    setIsSpinning(true);
-    setSpotlightWinner(null);
-
-    let counter = 0;
-    let speed = 40;
-    const totalSteps = 22 + Math.floor(Math.random() * 12);
-
-    const step = () => {
-      const picked = entries[Math.floor(Math.random() * entries.length)];
-      setSpotlightId(picked.id);
-      playTickSound();
-      counter++;
-
-      if (counter >= totalSteps) {
-        setIsSpinning(false);
-        setSpotlightWinner(picked);
-        playFanfareSound();
-        void confetti({
-          particleCount: 70,
-          spread: 90,
-          origin: { y: 0.5 },
-          colors: ['#facc15', '#ffffff', '#eab308'],
-        });
-      } else {
-        speed += 12;
-        spinTimeoutRef.current = window.setTimeout(step, speed);
-      }
-    };
-
-    step();
-  };
-
-  const startTimer = (seconds: number) => {
-    if (seconds <= 0) {
-      onToast('Please enter a valid time duration', 'error');
-      return;
-    }
-    setTimerTotalSec(seconds);
-    setTimerRemainingSec(seconds);
-    setIsTimerRunning(true);
-    setShowTimerBanner(true);
-    setShowTimerModal(false);
+  const handleStartTimerAndCloseModal = (seconds: number) => {
+    onStartTimer(seconds);
+    if (seconds > 0) setShowTimerModal(false);
   };
 
   const handleDropStudent = (targetGroupIdx: number) => {
@@ -245,7 +192,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleSpotlightSpin}
+            onClick={onSpotlightSpin}
             disabled={isSpinning}
             className="px-3 py-1.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
@@ -279,14 +226,23 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => {
-              setSpotlightId(null);
-              setSpotlightWinner(null);
+              onClearSpotlight();
               onGenerateGroups();
             }}
             className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs rounded-xl border border-yellow-400/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5 text-yellow-400" />
             <span>Reshuffle</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenRemote}
+            title="Open Pop-Out Remote for Primary Screen"
+            className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-emerald-300 font-extrabold text-xs rounded-xl border border-emerald-500/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Pop-Out Remote</span>
           </button>
 
           <button
@@ -299,6 +255,11 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           </button>
         </div>
       </div>
+
+      <PassTrafficLightBanner
+        status={config.passLightStatus}
+        onChange={onUpdatePassLight}
+      />
 
       <LiveRestroomBanner
         outStudents={outStudents}
@@ -361,7 +322,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => timerRemainingSec > 0 && setIsTimerRunning((r) => !r)}
+              onClick={onToggleTimer}
               className={`px-3 py-1.5 font-extrabold text-xs rounded-xl transition-all ${
                 isTimerRunning
                   ? 'bg-yellow-400 hover:bg-yellow-300 text-black'
@@ -372,30 +333,21 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setTimerTotalSec((t) => t + 60);
-                setTimerRemainingSec((r) => r + 60);
-              }}
+              onClick={onAddTimerMinute}
               className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-bold text-xs rounded-xl border border-yellow-400/35 transition-all"
             >
               +1 Min
             </button>
             <button
               type="button"
-              onClick={() => {
-                setTimerRemainingSec(timerTotalSec);
-                setIsTimerRunning(true);
-              }}
+              onClick={onResetTimer}
               className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 font-bold text-xs rounded-xl border border-neutral-700 transition-all"
             >
               Reset
             </button>
             <button
               type="button"
-              onClick={() => {
-                setIsTimerRunning(false);
-                setShowTimerBanner(false);
-              }}
+              onClick={onCloseTimer}
               className="p-1.5 text-neutral-400 hover:text-white transition-colors"
               title="Close Timer Banner"
             >
@@ -745,7 +697,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   <button
                     key={m}
                     type="button"
-                    onClick={() => startTimer(m * 60)}
+                    onClick={() => handleStartTimerAndCloseModal(m * 60)}
                     className="py-2.5 bg-neutral-900 hover:bg-yellow-400 hover:text-black font-black text-xs text-yellow-300 rounded-xl border border-yellow-400/35 transition-all"
                   >
                     {m} Min
@@ -785,7 +737,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
 
             <button
               type="button"
-              onClick={() => startTimer(customMin * 60 + customSec)}
+              onClick={() => handleStartTimerAndCloseModal(customMin * 60 + customSec)}
               className="w-full py-3 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-black text-base rounded-xl shadow-lg active:scale-[0.99] transition-all"
             >
               Start Custom Timer

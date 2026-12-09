@@ -1,5 +1,7 @@
 export type Quarter = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 
+export type PassLightStatus = 'green' | 'yellow' | 'red';
+
 export type RemainderStrategy = 'distribute' | 'extra';
 
 export type ColorKey = 'red' | 'orange' | 'blue' | 'yellow' | 'green' | 'purple';
@@ -57,6 +59,7 @@ export interface ClassSection {
 export interface ClassroomConfig {
   title: string;
   activeQuarter: Quarter;
+  passLightStatus: PassLightStatus;
   targetGroupSize: number;
   targetGroupCount: number;
   remainderStrategy: RemainderStrategy;

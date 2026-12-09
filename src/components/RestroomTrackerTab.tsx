@@ -12,21 +12,31 @@ import {
   Plus,
 } from 'lucide-react';
 import { QUARTERS } from '../constants';
-import { ClassSection, PassLog, Quarter, RestroomFilter, StudentRecord } from '../types';
+import {
+  ClassSection,
+  PassLightStatus,
+  PassLog,
+  Quarter,
+  RestroomFilter,
+  StudentRecord,
+} from '../types';
 import {
   formatDateTimeShort,
   formatDurationFromSeconds,
   formatElapsedDuration,
   getQuarterPassStats,
 } from '../utils/formatting';
+import { PassTrafficLightPanel } from './PassTrafficLight';
 
 interface RestroomTrackerTabProps {
   section: ClassSection | null;
   students: StudentRecord[];
   passLogs: PassLog[];
   activeQuarter: Quarter;
+  passLightStatus: PassLightStatus;
   nowMs: number;
   onSwitchQuarter: (q: Quarter) => void;
+  onUpdatePassLight: (status: PassLightStatus) => void;
   onUsePass: (student: StudentRecord) => void;
   onMarkReturned: (student: StudentRecord) => void;
   onRefundPass: (student: StudentRecord) => void;
@@ -45,8 +55,10 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
   students,
   passLogs,
   activeQuarter,
+  passLightStatus,
   nowMs,
   onSwitchQuarter,
+  onUpdatePassLight,
   onUsePass,
   onMarkReturned,
   onRefundPass,
@@ -201,6 +213,9 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Red / Yellow / Green Restroom Pass Light */}
+      <PassTrafficLightPanel status={passLightStatus} onChange={onUpdatePassLight} />
 
       {/* Next Up Restroom Line (Waitlist) */}
       <section className="bg-neutral-950 border border-yellow-400/35 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">

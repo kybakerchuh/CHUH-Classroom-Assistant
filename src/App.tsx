@@ -11,7 +11,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import confetti from 'canvas-confetti';
-import { ChevronDown, LogOut, MonitorPlay, Upload, Sparkles } from 'lucide-react';
+import { ChevronDown, ExternalLink, LogOut, MonitorPlay, Upload, Sparkles } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
 import { ColorGroupsTab } from './components/ColorGroupsTab';
 import { LiveRestroomBanner } from './components/LiveRestroomBanner';
@@ -20,8 +20,10 @@ import {
   EditSectionModal,
   PassHistoryModal,
   RandomPickerModal,
+  RemoteFallbackModal,
 } from './components/Modals';
-import { ProjectorOverlay } from './components/ProjectorOverlay';
+import { ProjectorOverlay, SpotlightWinnerInfo } from './components/ProjectorOverlay';
+import { RemoteControlView } from './components/RemoteControlView';
 import { RestroomTrackerTab } from './components/RestroomTrackerTab';
 import { RosterTab } from './components/RosterTab';
 import { SettingsTab } from './components/SettingsTab';
@@ -29,6 +31,8 @@ import {
   CLASSROOM_ID,
   COLOR_DEFINITIONS,
   COLOR_PALETTE_ORDER,
+  PASS_LIGHT_META,
+  PASS_LIGHT_ORDER,
 } from './constants';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -52,6 +56,7 @@ import {
   toggleStudentNoPass,
   updateClassroomQuarter,
   updateClassroomSettings,
+  updatePassLightStatus,
   useStudentPass,
 } from './services/classroomService';
 import {
@@ -59,16 +64,30 @@ import {
   ClassSection,
   ClassroomConfig,
   GroupItem,
+  PassLightStatus,
   PassLog,
   Quarter,
   StudentRecord,
 } from './types';
-import { playShuffleSound } from './utils/audio';
+import {
+  playFanfareSound,
+  playShuffleSound,
+  playTickSound,
+  playTimerAlarmSound,
+} from './utils/audio';
 import { formatDurationFromSeconds, isAllowedTeacherEmail } from './utils/formatting';
+import {
+  getRemoteWindowUrl,
+  MainDisplayState,
+  postRemoteMessage,
+  RemoteMessage,
+  subscribeRemoteMessages,
+} from './utils/remoteChannel';
 
 const DEFAULT_CONFIG: ClassroomConfig = {
   title: 'CHUH Tiger Classroom Assistant',
   activeQuarter: 'Q1',
+  passLightStatus: 'green',
   targetGroupSize: 4,
   targetGroupCount: 4,
   remainderStrategy: 'distribute',
@@ -106,12 +125,30 @@ export default function App() {
     onConfirm: () => void;
   } | null>(null);
 
+  const [isRemoteMode] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('view') === 'remote',
+  );
+  const [mainDisplayState, setMainDisplayState] = useState<MainDisplayState | null>(null);
+  const [remoteFallbackUrl, setRemoteFallbackUrl] = useState<string | null>(null);
+
+  const [spotlightId, setSpotlightId] = useState<string | null>(null);
+  const [spotlightWinner, setSpotlightWinner] = useState<SpotlightWinnerInfo | null>(null);
+  const [isSpinning, setIsSpinning] = useState(false);
+
+  const [showTimerBanner, setShowTimerBanner] = useState(false);
+  const [timerTotalSec, setTimerTotalSec] = useState(0);
+  const [timerRemainingSec, setTimerRemainingSec] = useState(0);
+  const [isTimerRunning, setIsTimerRunning] = useState(false);
+
   const [isInitializing, setIsInitializing] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
   const initImportInputRef = useRef<HTMLInputElement | null>(null);
+  const spinTimeoutRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
@@ -163,6 +200,10 @@ export default function App() {
           setConfig({
             title: String(data.title || 'CHUH Tiger Classroom Assistant'),
             activeQuarter: (data.activeQuarter as Quarter) || 'Q1',
+            passLightStatus:
+              data.passLightStatus === 'red' || data.passLightStatus === 'yellow'
+                ? data.passLightStatus
+                : 'green',
             targetGroupSize: Number(data.targetGroupSize) || 4,
             targetGroupCount: Number(data.targetGroupCount) || 4,
             remainderStrategy: data.remainderStrategy === 'extra' ? 'extra' : 'distribute',
@@ -323,11 +364,260 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (outStudents.length === 0 && queuedStudents.length === 0) return;
+    if (outStudents.length === 0 && queuedStudents.length === 0 && !isRemoteMode) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [outStudents.length, queuedStudents.length]);
+  }, [outStudents.length, queuedStudents.length, isRemoteMode]);
+
+  // Countdown timer tick (runs on Main Display only)
+  useEffect(() => {
+    if (isRemoteMode || !isTimerRunning || timerRemainingSec <= 0) return;
+    const id = window.setInterval(() => {
+      setTimerRemainingSec((prev) => {
+        if (prev <= 1) {
+          setIsTimerRunning(false);
+          playTimerAlarmSound();
+          void confetti({ particleCount: 60, spread: 80, origin: { y: 0.3 } });
+          showToast('Time is Up!', 'error');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isRemoteMode, isTimerRunning, timerRemainingSec, showToast]);
+
+  useEffect(() => {
+    return () => {
+      if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current);
+    };
+  }, []);
+
+  const handleClearSpotlight = useCallback(() => {
+    if (spinTimeoutRef.current) {
+      window.clearTimeout(spinTimeoutRef.current);
+      spinTimeoutRef.current = null;
+    }
+    setIsSpinning(false);
+    setSpotlightId(null);
+    setSpotlightWinner(null);
+  }, []);
+
+  const handleSpotlightSpin = useCallback(() => {
+    if (isSpinning) return;
+    const studentById = new Map<string, StudentRecord>();
+    students.forEach((s) => studentById.set(s.id, s));
+
+    const entries: Array<SpotlightWinnerInfo> = [];
+    (activeSection?.generatedGroups ?? []).forEach((g) => {
+      g.studentIds.forEach((sid) => {
+        const st = studentById.get(sid);
+        if (st) {
+          entries.push({ id: st.id, name: st.name, groupName: g.name, groupId: g.id });
+        }
+      });
+    });
+
+    if (entries.length === 0) {
+      showToast('No grouped students available to pick from!', 'error');
+      return;
+    }
+
+    setIsSpinning(true);
+    setSpotlightWinner(null);
+
+    let counter = 0;
+    let speed = 40;
+    const totalSteps = 22 + Math.floor(Math.random() * 12);
+
+    const step = () => {
+      const picked = entries[Math.floor(Math.random() * entries.length)];
+      setSpotlightId(picked.id);
+      playTickSound();
+      counter++;
+
+      if (counter >= totalSteps) {
+        setIsSpinning(false);
+        setSpotlightWinner(picked);
+        playFanfareSound();
+        void confetti({
+          particleCount: 70,
+          spread: 90,
+          origin: { y: 0.5 },
+          colors: ['#facc15', '#ffffff', '#eab308'],
+        });
+      } else {
+        speed += 12;
+        spinTimeoutRef.current = window.setTimeout(step, speed);
+      }
+    };
+
+    step();
+  }, [isSpinning, students, activeSection, showToast]);
+
+  const handleStartTimer = useCallback(
+    (seconds: number) => {
+      if (seconds <= 0) {
+        showToast('Please enter a valid time duration', 'error');
+        return;
+      }
+      setTimerTotalSec(seconds);
+      setTimerRemainingSec(seconds);
+      setIsTimerRunning(true);
+      setShowTimerBanner(true);
+    },
+    [showToast],
+  );
+
+  const handleToggleTimer = useCallback(() => {
+    setIsTimerRunning((running) => (timerRemainingSec > 0 ? !running : false));
+  }, [timerRemainingSec]);
+
+  const handleAddTimerMinute = useCallback(() => {
+    setTimerTotalSec((t) => t + 60);
+    setTimerRemainingSec((r) => r + 60);
+  }, []);
+
+  const handleResetTimer = useCallback(() => {
+    setTimerRemainingSec(timerTotalSec);
+    setIsTimerRunning(true);
+  }, [timerTotalSec]);
+
+  const handleCloseTimer = useCallback(() => {
+    setIsTimerRunning(false);
+    setShowTimerBanner(false);
+  }, []);
+
+  // Build MainDisplayState snapshot helper
+  const buildMainSnapshot = useCallback(
+    (): MainDisplayState => ({
+      activeSectionId: effectiveSectionId,
+      projectorOpen,
+      timer: {
+        showTimerBanner,
+        timerTotalSec,
+        timerRemainingSec,
+        isTimerRunning,
+      },
+      spotlight: {
+        isSpinning,
+        winnerName: spotlightWinner?.name || null,
+        winnerGroupName: spotlightWinner?.groupName || null,
+      },
+      sentAtMs: Date.now(),
+    }),
+    [
+      effectiveSectionId,
+      projectorOpen,
+      showTimerBanner,
+      timerTotalSec,
+      timerRemainingSec,
+      isTimerRunning,
+      isSpinning,
+      spotlightWinner,
+    ],
+  );
+
+  // Sync Main Display <-> Pop-Out Remote Window
+  useEffect(() => {
+    if (!isAuthorized || !classroomExists) return;
+
+    if (isRemoteMode) {
+      postRemoteMessage({ type: 'REMOTE_PING' });
+      const unsub = subscribeRemoteMessages((msg) => {
+        if (msg.type === 'MAIN_STATE') {
+          setMainDisplayState(msg.payload);
+          if (msg.payload.activeSectionId) {
+            setActiveSectionId(msg.payload.activeSectionId);
+          }
+        }
+      });
+      const pingId = window.setInterval(() => {
+        postRemoteMessage({ type: 'REMOTE_PING' });
+      }, 4000);
+      return () => {
+        unsub();
+        window.clearInterval(pingId);
+      };
+    }
+
+    const unsub = subscribeRemoteMessages((msg) => {
+      switch (msg.type) {
+        case 'REMOTE_PING':
+          postRemoteMessage({ type: 'MAIN_STATE', payload: buildMainSnapshot() });
+          break;
+        case 'CMD_SET_SECTION':
+          setActiveSectionId(msg.sectionId);
+          break;
+        case 'CMD_SET_PROJECTOR':
+          setProjectorOpen(msg.open);
+          break;
+        case 'CMD_SPOTLIGHT_SPIN':
+          setProjectorOpen(true);
+          handleSpotlightSpin();
+          break;
+        case 'CMD_SPOTLIGHT_CLEAR':
+          handleClearSpotlight();
+          break;
+        case 'CMD_TIMER_START':
+          setProjectorOpen(true);
+          handleStartTimer(msg.seconds);
+          break;
+        case 'CMD_TIMER_TOGGLE':
+          handleToggleTimer();
+          break;
+        case 'CMD_TIMER_ADD_MIN':
+          handleAddTimerMinute();
+          break;
+        case 'CMD_TIMER_RESET':
+          handleResetTimer();
+          break;
+        case 'CMD_TIMER_CLOSE':
+          handleCloseTimer();
+          break;
+      }
+    });
+
+    return unsub;
+  }, [
+    isAuthorized,
+    classroomExists,
+    isRemoteMode,
+    buildMainSnapshot,
+    handleSpotlightSpin,
+    handleClearSpotlight,
+    handleStartTimer,
+    handleToggleTimer,
+    handleAddTimerMinute,
+    handleResetTimer,
+    handleCloseTimer,
+  ]);
+
+  // Broadcast live main display state whenever it changes (plus 4s heartbeat)
+  useEffect(() => {
+    if (!isAuthorized || !classroomExists || isRemoteMode) return;
+    postRemoteMessage({ type: 'MAIN_STATE', payload: buildMainSnapshot() });
+    const heartbeat = window.setInterval(() => {
+      postRemoteMessage({ type: 'MAIN_STATE', payload: buildMainSnapshot() });
+    }, 4000);
+    return () => window.clearInterval(heartbeat);
+  }, [isAuthorized, classroomExists, isRemoteMode, buildMainSnapshot]);
+
+  const handleOpenRemoteWindow = () => {
+    const url = getRemoteWindowUrl();
+    const popup = window.open(
+      url,
+      'chuh_tiger_remote',
+      'popup=yes,width=540,height=860,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes',
+    );
+    if (!popup || popup.closed) {
+      setRemoteFallbackUrl(url);
+      return;
+    }
+    popup.focus();
+    showToast('Opened Primary Screen Remote! Drag it onto your primary monitor.');
+  };
 
   if (!isAuthorized) {
     return <AuthGate user={user} authLoading={authLoading} />;
@@ -454,6 +744,13 @@ export default function App() {
         ? `Added ${student.name} to the No Pass list`
         : `Removed ${student.name} from the No Pass list`,
     );
+  };
+
+  const handleUpdatePassLight = async (nextStatus: PassLightStatus) => {
+    if (config.passLightStatus === nextStatus) return;
+    await updatePassLightStatus(nextStatus, teacherEmail);
+    const meta = PASS_LIGHT_META[nextStatus];
+    showToast(`${meta.label}: ${meta.description}`);
   };
 
   const handleToggleQueue = async (student: StudentRecord) => {
@@ -708,6 +1005,37 @@ export default function App() {
     );
   }
 
+  if (isRemoteMode) {
+    return (
+      <RemoteControlView
+        userEmail={user?.email || ''}
+        onSignOut={() => void signOut(auth)}
+        sections={sections}
+        activeSection={activeSection}
+        onSelectSection={(id) => {
+          setActiveSectionId(id);
+          const nextSec = sections.find((s) => s.id === id);
+          if (nextSec) showToast(`Switched class to "${nextSec.name}"`);
+        }}
+        students={students}
+        config={config}
+        nowMs={nowMs}
+        mainState={mainDisplayState}
+        onSendCommand={(cmd: RemoteMessage) => postRemoteMessage(cmd)}
+        onUpdatePassLight={(status) => void handleUpdatePassLight(status)}
+        onGenerateGroups={() => void handleGenerateGroups()}
+        onUpdateSettings={(patch) => void updateClassroomSettings(patch, teacherEmail)}
+        onUsePass={(s) => void handleUsePass(s)}
+        onMarkReturned={(s) => void handleMarkReturned(s)}
+        onToggleNoPass={(s) => void handleToggleNoPass(s)}
+        onToggleQueue={(s) => void handleToggleQueue(s)}
+        onMoveQueueItem={(idx, dir) => void handleMoveQueueItem(idx, dir)}
+        onClearQueue={() => void handleClearQueue()}
+        toast={toast}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-black text-neutral-100">
       <div className="flex-1 flex flex-col max-w-[1520px] w-full mx-auto p-3 sm:p-5 lg:px-8 lg:py-5 space-y-4">
@@ -763,6 +1091,50 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Restroom Pass Light"
+                className="flex items-center gap-1 bg-black border border-neutral-800 rounded-xl p-1"
+              >
+                {PASS_LIGHT_ORDER.map((light) => {
+                  const isActive = config.passLightStatus === light;
+                  const meta = PASS_LIGHT_META[light];
+                  const activeClasses =
+                    light === 'green'
+                      ? 'bg-emerald-400 text-black'
+                      : light === 'yellow'
+                        ? 'bg-yellow-400 text-black'
+                        : 'bg-rose-500 text-white';
+                  const dotClasses =
+                    light === 'green'
+                      ? 'bg-emerald-400'
+                      : light === 'yellow'
+                        ? 'bg-yellow-400'
+                        : 'bg-rose-500';
+                  return (
+                    <button
+                      key={light}
+                      type="button"
+                      onClick={() => void handleUpdatePassLight(light)}
+                      title={`${meta.label}: ${meta.description}`}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                        isActive
+                          ? `${activeClasses} shadow-sm`
+                          : 'text-neutral-300 hover:text-white'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-2.5 h-2.5 rounded-full ${
+                          isActive ? 'bg-black/75' : dotClasses
+                        }`}
+                      />
+                      <span>{meta.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setPickerOpen(true)}
@@ -770,6 +1142,16 @@ export default function App() {
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Pick Student</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenRemoteWindow}
+                title="Open a pop-out control window for your primary screen"
+                className="px-3.5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-emerald-300 font-extrabold text-xs sm:text-sm rounded-xl border border-emerald-500/40 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Pop-Out Remote</span>
               </button>
 
               <button
@@ -857,12 +1239,14 @@ export default function App() {
               students={students}
               passLogs={passLogs}
               activeQuarter={config.activeQuarter}
+              passLightStatus={config.passLightStatus}
               nowMs={nowMs}
               onSwitchQuarter={(q) =>
                 void updateClassroomQuarter(q, teacherEmail).then(() =>
                   showToast(`Switched Restroom Tracker to ${q}`),
                 )
               }
+              onUpdatePassLight={(status) => void handleUpdatePassLight(status)}
               onUsePass={(s) => void handleUsePass(s)}
               onMarkReturned={(s) => void handleMarkReturned(s)}
               onRefundPass={(s) => void handleRefundPass(s)}
@@ -991,6 +1375,7 @@ export default function App() {
       <ProjectorOverlay
         isOpen={projectorOpen}
         onClose={() => setProjectorOpen(false)}
+        onOpenRemote={handleOpenRemoteWindow}
         sections={sections}
         activeSection={activeSection}
         onSwitchSection={(id) => {
@@ -1001,12 +1386,26 @@ export default function App() {
         students={students}
         config={config}
         nowMs={nowMs}
+        spotlightId={spotlightId}
+        spotlightWinner={spotlightWinner}
+        isSpinning={isSpinning}
+        onSpotlightSpin={handleSpotlightSpin}
+        onClearSpotlight={handleClearSpotlight}
+        showTimerBanner={showTimerBanner}
+        timerTotalSec={timerTotalSec}
+        timerRemainingSec={timerRemainingSec}
+        isTimerRunning={isTimerRunning}
+        onStartTimer={handleStartTimer}
+        onToggleTimer={handleToggleTimer}
+        onAddTimerMinute={handleAddTimerMinute}
+        onResetTimer={handleResetTimer}
+        onCloseTimer={handleCloseTimer}
+        onUpdatePassLight={(status) => void handleUpdatePassLight(status)}
         onGenerateGroups={() => void handleGenerateGroups()}
         onUpdateGroups={(next) => void handleUpdateGroups(next)}
         onUpdateSettings={(patch) => void updateClassroomSettings(patch, teacherEmail)}
         onUsePass={(s) => void handleUsePass(s)}
         onMarkReturned={(s) => void handleMarkReturned(s)}
-        onToast={showToast}
       />
 
       <PassHistoryModal
@@ -1041,6 +1440,12 @@ export default function App() {
         message={confirmDialog?.message || ''}
         onConfirm={() => confirmDialog?.onConfirm()}
         onCancel={() => setConfirmDialog(null)}
+      />
+
+      <RemoteFallbackModal
+        remoteUrl={remoteFallbackUrl}
+        onClose={() => setRemoteFallbackUrl(null)}
+        onCopySuccess={() => showToast('Copied Remote Control link!')}
       />
 
       {/* Toast Notification */}
