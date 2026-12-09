@@ -106,9 +106,12 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   students.forEach((s) => studentById.set(s.id, s));
 
   const outStudents = students.filter((s) => s.isCurrentlyOut);
+  const someoneIsOut = outStudents.length > 0;
   const queuedStudents = students
     .filter((s) => s.queuedAtMs !== null && !s.isCurrentlyOut && !s.noPass)
     .sort((a, b) => (a.queuedAtMs ?? 0) - (b.queuedAtMs ?? 0));
+  const queuePositionById = new Map<string, number>();
+  queuedStudents.forEach((s, idx) => queuePositionById.set(s.id, idx + 1));
   const groups = activeSection?.generatedGroups ?? [];
 
   const handleStartTimerAndCloseModal = (seconds: number) => {
@@ -697,12 +700,24 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               </div>
             </div>
 
+            {someoneIsOut && (
+              <div className="bg-yellow-400/10 border border-yellow-400/45 rounded-xl px-3.5 py-2.5 text-xs font-bold text-yellow-200 flex items-center justify-between gap-2">
+                <span>
+                  <strong className="text-yellow-300">
+                    {outStudents.map((st) => st.name).join(', ')}
+                  </strong>{' '}
+                  {outStudents.length === 1 ? 'is' : 'are'} currently out — select{' '}
+                  <strong className="text-white">+ Add to Line</strong> for who goes next.
+                </span>
+              </div>
+            )}
+
             <input
               type="text"
               value={restroomSearch}
               onChange={(e) => setRestroomSearch(e.target.value)}
               placeholder="Filter student name..."
-              className="w-full bg-black border border-neutral-700 rounded-xl px-3.5 py-2 text-xs text-white focus:ring-2 focus:ring-yellow-400 focus:outline-none"
+              className="w-full bg-black border border-neutral-700 rounded-xl px-3.5 py-2 text-sm text-white focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             />
 
             <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
@@ -713,22 +728,40 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               ) : (
                 filteredRestroomStudents.map((s) => {
                   const qStats = getQuarterPassStats(s, config.activeQuarter);
+                  const queuePos = queuePositionById.get(s.id);
+                  const blockedFromPass = s.noPass || qStats.remaining === 0;
                   return (
                     <div
                       key={s.id}
-                      className="p-2.5 bg-black border border-neutral-800 rounded-xl flex items-center justify-between gap-2"
+                      className={`p-3 bg-black border rounded-xl flex items-center justify-between gap-2 ${
+                        s.isCurrentlyOut
+                          ? 'border-yellow-400/80'
+                          : queuePos
+                            ? 'border-yellow-400/45'
+                            : 'border-neutral-800'
+                      }`}
                     >
-                      <div>
-                        <div className="font-black text-xs text-white flex items-center gap-1.5">
-                          <span>{s.name}</span>
+                      <div className="min-w-0">
+                        <div className="font-black text-sm text-white flex items-center gap-1.5 flex-wrap">
+                          <span className="truncate">{s.name}</span>
+                          {s.isCurrentlyOut && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-black bg-yellow-400 text-black rounded">
+                              OUT
+                            </span>
+                          )}
                           {s.noPass && (
                             <span className="px-1.5 py-0.5 text-[10px] font-black bg-rose-500 text-white rounded">
                               NO PASS
                             </span>
                           )}
+                          {!s.isCurrentlyOut && !s.noPass && queuePos && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-black font-mono bg-yellow-400 text-black rounded">
+                              LINE #{queuePos}
+                            </span>
+                          )}
                         </div>
                         <div
-                          className={`text-[11px] font-bold font-mono ${
+                          className={`text-xs font-bold font-mono ${
                             s.noPass || qStats.remaining === 0 ? 'text-rose-400' : 'text-yellow-300'
                           }`}
                         >
@@ -741,17 +774,38 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                         <button
                           type="button"
                           onClick={() => onMarkReturned(s)}
-                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs rounded-xl"
+                          className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs rounded-xl shrink-0"
                         >
                           Return
+                        </button>
+                      ) : someoneIsOut ? (
+                        <button
+                          type="button"
+                          disabled={!queuePos && blockedFromPass}
+                          onClick={() => onToggleQueue(s)}
+                          className={`px-3.5 py-2 font-black text-xs rounded-xl shrink-0 transition-colors ${
+                            !queuePos && blockedFromPass
+                              ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                              : queuePos
+                                ? 'bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 border border-yellow-400/60'
+                                : 'bg-yellow-400 hover:bg-yellow-300 text-black'
+                          }`}
+                        >
+                          {queuePos
+                            ? `In Line #${queuePos} (Remove)`
+                            : s.noPass
+                              ? 'No Pass'
+                              : qStats.remaining === 0
+                                ? '0 Left'
+                                : '+ Add to Line'}
                         </button>
                       ) : (
                         <button
                           type="button"
-                          disabled={s.noPass || qStats.remaining === 0}
+                          disabled={blockedFromPass}
                           onClick={() => onUsePass(s)}
-                          className={`px-3 py-1.5 font-black text-xs rounded-xl ${
-                            s.noPass || qStats.remaining === 0
+                          className={`px-3.5 py-2 font-black text-xs rounded-xl shrink-0 ${
+                            blockedFromPass
                               ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
                               : 'bg-yellow-400 hover:bg-yellow-300 text-black'
                           }`}
