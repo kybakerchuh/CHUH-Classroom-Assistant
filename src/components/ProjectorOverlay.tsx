@@ -802,22 +802,38 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                                 : '+ Add to Line'}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={blockedFromPass}
-                          onClick={() => onUsePass(s)}
-                          className={`px-6 py-3.5 font-black text-lg sm:text-xl rounded-2xl shrink-0 ${
-                            blockedFromPass
-                              ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
-                              : 'bg-yellow-400 hover:bg-yellow-300 text-black'
-                          }`}
-                        >
-                          {s.noPass
-                            ? 'No Pass'
-                            : qStats.remaining === 0
-                              ? '0 Left'
-                              : 'Use Pass'}
-                        </button>
+                        <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+                          {(!blockedFromPass || Boolean(queuePos)) && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleQueue(s)}
+                              title={queuePos ? 'Remove from line' : 'Add to line without sending out yet'}
+                              className={`px-4 py-3.5 font-black text-base sm:text-lg rounded-2xl border-2 transition-colors whitespace-nowrap ${
+                                queuePos
+                                  ? 'bg-yellow-400/20 hover:bg-yellow-400/30 text-yellow-300 border-yellow-400'
+                                  : 'bg-neutral-900 hover:bg-neutral-800 text-yellow-300 border-yellow-400/45'
+                              }`}
+                            >
+                              {queuePos ? `In Line #${queuePos}` : '+ Line'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={blockedFromPass}
+                            onClick={() => onUsePass(s)}
+                            className={`px-5 sm:px-6 py-3.5 font-black text-lg sm:text-xl rounded-2xl shrink-0 whitespace-nowrap ${
+                              blockedFromPass
+                                ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                                : 'bg-yellow-400 hover:bg-yellow-300 text-black'
+                            }`}
+                          >
+                            {s.noPass
+                              ? 'No Pass'
+                              : qStats.remaining === 0
+                                ? '0 Left'
+                                : 'Use Pass'}
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
