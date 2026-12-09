@@ -214,143 +214,152 @@ export const RestroomTrackerTab: React.FC<RestroomTrackerTabProps> = ({
         </div>
       </div>
 
-      {/* Red / Yellow / Green Restroom Pass Light */}
-      <PassTrafficLightPanel status={passLightStatus} onChange={onUpdatePassLight} />
-
-      {/* Next Up Restroom Line (Waitlist) */}
-      <section className="bg-neutral-950 border border-yellow-400/35 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-neutral-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center shrink-0">
-              <ListOrdered className="w-5 h-5 stroke-[2.5]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h3 className="text-xl font-black text-yellow-300">Next Up Restroom Line</h3>
-                <span className="text-xs sm:text-sm font-bold text-neutral-300 font-mono tabular-nums">
-                  {queuedStudents.length} waiting
-                  {noPassCount > 0 ? ` · ${noPassCount} on No Pass list` : ''}
-                </span>
+      {/* Side-by-Side: Next Up Restroom Line + Restroom Pass Light */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        {/* Next Up Restroom Line (Waitlist) */}
+        <section className="xl:col-span-7 bg-neutral-950 border border-yellow-400/35 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-yellow-400 text-black flex items-center justify-center shrink-0">
+                <ListOrdered className="w-5 h-5 stroke-[2.5]" />
               </div>
-              <p className="text-sm text-neutral-400 mt-0.5">
-                Track students waiting to go next and send the first person out when the pass
-                returns.
-              </p>
+              <div>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h3 className="text-xl sm:text-2xl font-black text-yellow-300">
+                    Next Up Restroom Line
+                  </h3>
+                  <span className="text-xs sm:text-sm font-bold text-neutral-300 font-mono tabular-nums">
+                    {queuedStudents.length} waiting
+                    {noPassCount > 0 ? ` · ${noPassCount} on No Pass list` : ''}
+                  </span>
+                </div>
+                <p className="text-sm text-neutral-400 mt-0.5">
+                  Track students waiting to go next and send the first person out when the pass
+                  returns.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {queuedStudents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearQueue}
+                  className="px-3.5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-rose-300 font-bold text-sm rounded-xl border border-neutral-700 transition-colors whitespace-nowrap"
+                >
+                  Clear Line
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {queuedStudents.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearQueue}
-                className="px-3.5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-rose-300 font-bold text-sm rounded-xl border border-neutral-700 transition-colors whitespace-nowrap"
-              >
-                Clear Line
-              </button>
-            )}
-          </div>
-        </div>
+          {queuedStudents.length === 0 ? (
+            <div className="flex-1 bg-black border border-neutral-800 rounded-xl px-5 py-6 text-sm sm:text-base text-neutral-400 flex items-center justify-center text-center">
+              <span>
+                No students currently waiting in line. Click{' '}
+                <strong className="text-yellow-300">+ Line</strong> next to any student&apos;s name
+                below to add them.
+              </span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 flex-1 content-start">
+              {queuedStudents.map((s, idx) => {
+                const qStats = getQuarterPassStats(s, activeQuarter);
+                const waitMs = s.queuedAtMs ? Math.max(0, nowMs - s.queuedAtMs) : 0;
+                const waitStr = formatElapsedDuration(waitMs);
+                const isNext = idx === 0;
 
-        {queuedStudents.length === 0 ? (
-          <div className="bg-black border border-neutral-800 rounded-xl px-4 py-4 text-sm text-neutral-400 flex flex-wrap items-center justify-between gap-2">
-            <span>
-              No students currently waiting in line. Click{' '}
-              <strong className="text-yellow-300">+ Line</strong> next to any student&apos;s name
-              below to add them.
-            </span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {queuedStudents.map((s, idx) => {
-              const qStats = getQuarterPassStats(s, activeQuarter);
-              const waitMs = s.queuedAtMs ? Math.max(0, nowMs - s.queuedAtMs) : 0;
-              const waitStr = formatElapsedDuration(waitMs);
-              const isNext = idx === 0;
-
-              return (
-                <div
-                  key={s.id}
-                  className={`bg-black border-2 rounded-xl px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-all ${
-                    isNext ? 'border-yellow-400 shadow-lg shadow-yellow-400/10' : 'border-neutral-800'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`px-2.5 py-1 rounded-lg font-black font-mono tabular-nums text-xs sm:text-sm shrink-0 ${
-                        isNext
-                          ? 'bg-yellow-400 text-black'
-                          : 'bg-neutral-900 text-neutral-300 border border-neutral-700'
-                      }`}
-                    >
-                      {isNext ? '#1 NEXT' : `#${idx + 1}`}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="font-black text-lg sm:text-xl text-white truncate">
-                        {s.name}
-                      </div>
-                      <div className="text-xs sm:text-sm text-neutral-400 font-semibold flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`font-mono tabular-nums ${
-                            qStats.remaining === 0 ? 'text-rose-400' : 'text-emerald-400'
-                          }`}
-                        >
-                          {qStats.remaining}/{qStats.total} left
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums text-neutral-400">
-                          Waiting {waitStr}
-                        </span>
+                return (
+                  <div
+                    key={s.id}
+                    className={`bg-black border-2 rounded-xl px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-all ${
+                      isNext
+                        ? 'border-yellow-400 shadow-lg shadow-yellow-400/10'
+                        : 'border-neutral-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`px-2.5 py-1 rounded-lg font-black font-mono tabular-nums text-xs sm:text-sm shrink-0 ${
+                          isNext
+                            ? 'bg-yellow-400 text-black'
+                            : 'bg-neutral-900 text-neutral-300 border border-neutral-700'
+                        }`}
+                      >
+                        {isNext ? '#1 NEXT' : `#${idx + 1}`}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-black text-lg sm:text-xl text-white truncate">
+                          {s.name}
+                        </div>
+                        <div className="text-xs sm:text-sm text-neutral-400 font-semibold flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`font-mono tabular-nums ${
+                              qStats.remaining === 0 ? 'text-rose-400' : 'text-emerald-400'
+                            }`}
+                          >
+                            {qStats.remaining}/{qStats.total} left
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-neutral-400">
+                            Waiting {waitStr}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => onMoveQueueItem(idx, 'up')}
-                      title="Move up in line"
-                      className="p-2 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 text-neutral-300 hover:text-yellow-300 rounded-lg border border-neutral-800 transition-colors"
-                    >
-                      <ArrowUp className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === queuedStudents.length - 1}
-                      onClick={() => onMoveQueueItem(idx, 'down')}
-                      title="Move down in line"
-                      className="p-2 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 text-neutral-300 hover:text-yellow-300 rounded-lg border border-neutral-800 transition-colors"
-                    >
-                      <ArrowDown className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={qStats.remaining === 0}
-                      onClick={() => onUsePass(s)}
-                      className={`px-3.5 py-2 font-black text-xs sm:text-sm rounded-xl transition-all whitespace-nowrap ${
-                        qStats.remaining === 0
-                          ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
-                          : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md'
-                      }`}
-                    >
-                      {qStats.remaining === 0 ? '0 Left' : 'Send Out'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleQueue(s)}
-                      title="Remove from line"
-                      className="p-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-800 transition-colors"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => onMoveQueueItem(idx, 'up')}
+                        title="Move up in line"
+                        className="p-2 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 text-neutral-300 hover:text-yellow-300 rounded-lg border border-neutral-800 transition-colors"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === queuedStudents.length - 1}
+                        onClick={() => onMoveQueueItem(idx, 'down')}
+                        title="Move down in line"
+                        className="p-2 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-30 text-neutral-300 hover:text-yellow-300 rounded-lg border border-neutral-800 transition-colors"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={qStats.remaining === 0}
+                        onClick={() => onUsePass(s)}
+                        className={`px-3.5 py-2 font-black text-xs sm:text-sm rounded-xl transition-all whitespace-nowrap ${
+                          qStats.remaining === 0
+                            ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                            : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md'
+                        }`}
+                      >
+                        {qStats.remaining === 0 ? '0 Left' : 'Send Out'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleQueue(s)}
+                        title="Remove from line"
+                        className="p-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-800 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Red / Yellow / Green Restroom Pass Light */}
+        <div className="xl:col-span-5">
+          <PassTrafficLightPanel status={passLightStatus} onChange={onUpdatePassLight} />
+        </div>
+      </div>
 
       {/* Search, Filter & CSV Toolbar */}
       <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3.5">
