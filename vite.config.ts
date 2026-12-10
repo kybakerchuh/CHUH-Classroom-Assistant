@@ -5,11 +5,46 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const buildId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
   return {
     base: './',
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'emit-build-version',
+        apply: 'build',
+        transformIndexHtml(html) {
+          return html.replace(
+            '<head>',
+            `<head>\n    <meta name="app-build-id" content="${buildId}" />`,
+          );
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify(
+                {
+                  buildId,
+                  builtAt: new Date().toISOString(),
+                },
+                null,
+                2,
+              ),
+              'utf8',
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

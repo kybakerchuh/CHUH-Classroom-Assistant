@@ -216,6 +216,17 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   const sampleListRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (isOpen) {
+      document.body.dataset.projectorActive = 'true';
+    } else {
+      delete document.body.dataset.projectorActive;
+    }
+    return () => {
+      delete document.body.dataset.projectorActive;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     try {
       localStorage.setItem('chuh_projector_group_font_mode', groupFontMode);
     } catch {
