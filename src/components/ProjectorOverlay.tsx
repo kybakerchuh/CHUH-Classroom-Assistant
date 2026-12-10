@@ -361,13 +361,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               alt="Heights Tigers logo"
               className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover bg-white ring-2 ring-yellow-400 shadow-md shrink-0"
             />
-            <span className="text-sm sm:text-base font-extrabold text-yellow-400 hidden xl:inline whitespace-nowrap">
-              Heights High Whiteboard
+            <span className="hidden md:flex flex-col leading-[1.15] text-xs sm:text-sm font-extrabold text-yellow-400 shrink-0 whitespace-nowrap">
+              <span>Heights High</span>
+              <span>Class Assistant</span>
             </span>
             <select
               value={activeSection?.id || ''}
               onChange={(e) => onSwitchSection(e.target.value)}
-              className="bg-neutral-950 border border-yellow-400/50 text-yellow-300 font-black text-sm sm:text-base px-3.5 py-2 rounded-xl cursor-pointer focus:ring-2 focus:ring-yellow-400 focus:outline-none"
+              className="bg-neutral-950 border border-yellow-400/50 text-yellow-300 font-black text-sm sm:text-base px-3 py-2 rounded-xl cursor-pointer focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             >
               {sections.map((sec) => (
                 <option key={sec.id} value={sec.id}>
@@ -381,7 +382,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <button
               type="button"
               onClick={() => onChangeProjectorMode('groups')}
-              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+              className={`flex-1 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm xl:text-base font-black transition-all whitespace-nowrap text-center ${
                 projectorMode === 'groups'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
@@ -392,7 +393,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <button
               type="button"
               onClick={() => onChangeProjectorMode('restroom')}
-              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+              className={`flex-1 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm xl:text-base font-black transition-all whitespace-nowrap text-center ${
                 projectorMode === 'restroom'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
@@ -403,7 +404,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <button
               type="button"
               onClick={() => onChangeProjectorMode('checklist')}
-              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+              className={`flex-1 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm xl:text-base font-black transition-all whitespace-nowrap text-center ${
                 projectorMode === 'checklist'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
@@ -414,7 +415,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <button
               type="button"
               onClick={() => onChangeProjectorMode('soundboard')}
-              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+              className={`flex-1 px-2 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm xl:text-base font-black transition-all whitespace-nowrap text-center ${
                 projectorMode === 'soundboard'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
@@ -489,7 +490,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             >
               {(
                 [
-                  { id: 'auto', label: 'Aa Auto Fit', title: 'Automatically size names to fit every box without scrolling' },
+                  { id: 'auto', label: 'Auto Fit', title: 'Automatically size names to fit every box without scrolling' },
                   { id: 'standard', label: 'Standard', title: 'Standard large whiteboard font size' },
                   { id: 'compact', label: 'Compact', title: 'Smaller compact font size' },
                 ] as const
@@ -795,30 +796,31 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         </div>
       ) : projectorMode === 'checklist' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="text-2xl sm:text-3xl" aria-hidden="true">
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-5 py-4 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
+            <div className="hidden md:block" aria-hidden="true" />
+            <div className="flex items-center justify-center gap-3.5 min-w-0 text-center">
+              <span className="text-3xl sm:text-4xl shrink-0" aria-hidden="true">
                 ✅
               </span>
               <div className="min-w-0">
-                <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-yellow-300 truncate">
+                <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-yellow-300 truncate leading-tight">
                   Class Checklist — {activeSection?.name || 'Class'}
                 </h2>
-                <p className="text-xs sm:text-sm text-neutral-400">
+                <p className="text-sm sm:text-base text-neutral-300 font-medium mt-0.5">
                   Tap any task to check it off as we finish it together
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="px-3.5 py-1.5 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-base sm:text-lg text-yellow-300">
+            <div className="flex flex-wrap items-center justify-center md:justify-end gap-2.5">
+              <span className="px-4 py-2 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-base sm:text-lg text-yellow-300">
                 {checklistItems.filter((item) => item.completed).length}/{checklistItems.length} Done
               </span>
               {checklistItems.some((item) => item.completed) && (
                 <button
                   type="button"
                   onClick={onUncheckAllChecklist}
-                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-sm rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors"
+                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-sm sm:text-base rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors"
                 >
                   <RotateCcw className="w-4 h-4 text-yellow-400" />
                   <span>Uncheck All</span>
@@ -916,28 +918,31 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         </div>
       ) : projectorMode === 'soundboard' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl sm:text-3xl" aria-hidden="true">
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-5 py-4 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
+            <div className="hidden md:block" aria-hidden="true" />
+            <div className="flex items-center justify-center gap-3.5 min-w-0 text-center">
+              <span className="text-3xl sm:text-4xl shrink-0" aria-hidden="true">
                 🔊
               </span>
-              <div>
-                <h2 className="text-xl sm:text-2xl font-black text-yellow-300">
+              <div className="min-w-0">
+                <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-yellow-300 leading-tight">
                   Classroom Soundboard
                 </h2>
-                <p className="text-xs sm:text-sm text-neutral-400">
+                <p className="text-sm sm:text-base text-neutral-300 font-medium mt-0.5">
                   Tap any button to play right on the whiteboard
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onStopAllSounds}
-              className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm rounded-xl border border-rose-500/40 flex items-center gap-2 transition-colors"
-            >
-              <VolumeX className="w-4 h-4" />
-              <span>Stop All</span>
-            </button>
+            <div className="flex items-center justify-center md:justify-end">
+              <button
+                type="button"
+                onClick={onStopAllSounds}
+                className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm sm:text-base rounded-xl border border-rose-500/40 flex items-center gap-2 transition-colors"
+              >
+                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span>Stop All</span>
+              </button>
+            </div>
           </div>
 
           {soundButtons.length === 0 ? (
