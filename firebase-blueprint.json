@@ -295,6 +295,47 @@
         "updatedAt",
         "updatedByEmail"
       ]
+    },
+    "ChecklistItem": {
+      "title": "ChecklistItem",
+      "description": "Individual class-period daily checklist or agenda task item.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "description": "Cleaned checklist task text.",
+          "maxLength": 200
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the checklist item has been checked off."
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display order within the class checklist."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "completed",
+        "order",
+        "updatedAt",
+        "updatedByEmail"
+      ]
     }
   },
   "firestore": {
@@ -313,6 +354,10 @@
     "/classrooms/{classroomId}/sections/{sectionId}/passLogs/{logId}": {
       "schema": { "$ref": "#/entities/PassLog" },
       "description": "Timestamped restroom pass event history for a class period."
+    },
+    "/classrooms/{classroomId}/sections/{sectionId}/checklistItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ChecklistItem" },
+      "description": "Per-class daily checklist items."
     },
     "/classrooms/{classroomId}/soundButtons/{buttonId}": {
       "schema": { "$ref": "#/entities/SoundButton" },

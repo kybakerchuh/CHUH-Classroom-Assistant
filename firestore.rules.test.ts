@@ -143,4 +143,20 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedOutcome: 'PERMISSION_DENIED',
     enforcedByRule: 'allow update: if false on passLogs',
   },
+  {
+    id: 13,
+    name: 'Checklist Text Overflow & Orphan Guard',
+    targetPath: '/classrooms/chuh-tigers/sections/missing_sec/checklistItems/chk_1',
+    operation: 'create',
+    auth: { uid: 'u_baker', email: 'ky_baker@chuh.org', email_verified: true },
+    payload: {
+      id: 'chk_1',
+      text: 'x'.repeat(250),
+      completed: false,
+      order: 0,
+      updatedByEmail: 'ky_baker@chuh.org',
+    },
+    expectedOutcome: 'PERMISSION_DENIED',
+    enforcedByRule: 'isValidChecklistItem() enforces text.size() <= 200 and sectionExists()',
+  },
 ];

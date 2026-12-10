@@ -7,7 +7,7 @@
 4. **Identity Integrity**: Every `updatedByEmail` and `recordedBy` field must strictly match the authenticated teacher's verified email (`request.auth.token.email`).
 5. **Temporal Integrity**: `updatedAt` and `createdAt` must equal `request.time` on writes.
 6. **Immutable Pass Logs**: `passLogs` entries are append-only audit logs (except deletion when resetting/clearing a section); `createdAt`, `studentId`, and `recordedBy` cannot be altered after creation.
-7. **Volumetric & Type Bounds**: All IDs match `^[a-zA-Z0-9_\-]+$` (`<= 64` chars), names `<= 80–100` chars, soundboard URLs require `https://` (`<= 500` chars), `generatedGroups <= 12`, and `q[1-4]Used` is bounded between `0` and `q[1-4]Total` (`<= 20`).
+7. **Volumetric & Type Bounds**: All IDs match `^[a-zA-Z0-9_\-]+$` (`<= 64` chars), names `<= 80–100` chars, checklist item text `<= 200` chars (`order` `0..500`), soundboard URLs require `https://` (`<= 500` chars), `generatedGroups <= 12`, and `q[1-4]Used` is bounded between `0` and `q[1-4]Total` (`<= 20`).
 
 ## 2. The "Dirty Dozen" Attack Payloads
 1. **Unauthenticated Read/Write**: Request with `auth: null` reading `/classrooms/chuh-tigers`. -> **PERMISSION_DENIED**.
@@ -17,8 +17,9 @@
 5. **Shadow Field Injection on Student Update**: Authorized teacher updating `present` while injecting `ghostField: "hack"` in `update`. -> **PERMISSION_DENIED** (`affectedKeys().hasOnly(...)` rejection).
 6. **Email Audit Spoofing**: `ky_baker@chuh.org` trying to write `updatedByEmail: "j_kravitz@chuh.org"`. -> **PERMISSION_DENIED**.
 7. **Client-Forged Timestamp**: Authorized teacher sending `updatedAt: new Date(2020, 0, 1)` instead of `serverTimestamp()` (`request.time`). -> **PERMISSION_DENIED**.
-8. **ID Poisoning**: Creating a student with ID `invalid/id/../../root` or a 200-char string. -> **PERMISSION_DENIED** (`isValidId`).
+8. **ID Poisoning**: Creating a student or checklist item with ID `invalid/id/../../root` or a 200-char string. -> **PERMISSION_DENIED** (`isValidId`).
 9. **Pass Counter Overflow / Negative Value**: Setting `q1Used: -1` or `q1Used: 999` exceeding `q1Total`. -> **PERMISSION_DENIED**.
-10. **Orphaned Student Creation**: Creating a student under a non-existent `sectionId`. -> **PERMISSION_DENIED** (`exists()` Master Gate).
+10. **Orphaned Subcollection Creation**: Creating a student or checklist item under a non-existent `sectionId`. -> **PERMISSION_DENIED** (`exists()` Master Gate).
 11. **Unbounded Group Array DoS**: Updating `generatedGroups` with 50 groups (`> 12`). -> **PERMISSION_DENIED**.
 12. **PassLog Tampering**: Attempting to update an existing `passLogs/{logId}` document to falsify `action` or `createdAt`. -> **PERMISSION_DENIED** (`allow update: if false`).
+13. **Checklist Text Overflow / Shadow Field**: Creating or updating a `checklistItems/{itemId}` doc with >200 chars or unapproved keys. -> **PERMISSION_DENIED**.

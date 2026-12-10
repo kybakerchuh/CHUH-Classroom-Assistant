@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Ban,
+  CheckSquare,
   ChevronDown,
   ListOrdered,
   LogOut,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Square,
   Timer,
   Volume2,
   VolumeX,
@@ -23,6 +25,7 @@ import {
 import { COLOR_DEFINITIONS, suggestEmojiForSoundLabel } from '../constants';
 import {
   BuiltinSoundPreset,
+  ChecklistItem,
   ClassSection,
   ClassroomConfig,
   PassLightStatus,
@@ -36,6 +39,7 @@ import {
   stopAllBoardSounds,
   unlockAudioOnGesture,
 } from '../utils/audio';
+import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import {
   MainDisplayState,
@@ -66,6 +70,10 @@ interface RemoteControlViewProps {
   onMoveQueueItem: (index: number, direction: 'up' | 'down') => void;
   onClearQueue: () => void;
   soundButtons: SoundButton[];
+  checklistItems: ChecklistItem[];
+  onToggleChecklistItem: (item: ChecklistItem) => void;
+  onAddChecklistItems: (texts: string[]) => void;
+  onUncheckAllChecklist: () => void;
   toast: { msg: string; type: 'success' | 'error' } | null;
   onToast: (msg: string, type?: 'success' | 'error') => void;
 }
@@ -91,6 +99,10 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   onMoveQueueItem,
   onClearQueue,
   soundButtons,
+  checklistItems,
+  onToggleChecklistItem,
+  onAddChecklistItems,
+  onUncheckAllChecklist,
   toast,
   onToast,
 }) => {
@@ -99,6 +111,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   const [showGroupOptions, setShowGroupOptions] = useState(false);
   const [customMin, setCustomMin] = useState(5);
   const [customSec, setCustomSec] = useState(0);
+  const [quickChecklistInput, setQuickChecklistInput] = useState('');
   const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
   const playingSoundTimerRef = useRef<number | null>(null);
 
@@ -350,9 +363,11 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
                       ? projectorOpen
                         ? projectorMode === 'restroom'
                           ? 'Main Display: Restroom Projector On'
-                          : projectorMode === 'soundboard'
-                            ? 'Main Display: Soundboard Projector On'
-                            : 'Main Display: Groups Projector On'
+                          : projectorMode === 'checklist'
+                            ? 'Main Display: Checklist Projector On'
+                            : projectorMode === 'soundboard'
+                              ? 'Main Display: Soundboard Projector On'
+                              : 'Main Display: Groups Projector On'
                         : 'Main Display Linked'
                       : 'Cloud Sync Ready'}
                   </span>
@@ -418,22 +433,22 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-black border border-neutral-800 rounded-xl p-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-black border border-neutral-800 rounded-xl p-1">
             <button
               type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'groups' })}
-              className={`flex-1 py-2 px-2 sm:px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
+              className={`py-2 px-2 rounded-lg font-black text-xs transition-all whitespace-nowrap ${
                 projectorMode === 'groups'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-300 hover:text-white'
               }`}
             >
-              🎨 Color Groups
+              🎨 Groups
             </button>
             <button
               type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'restroom' })}
-              className={`flex-1 py-2 px-2 sm:px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
+              className={`py-2 px-2 rounded-lg font-black text-xs transition-all whitespace-nowrap ${
                 projectorMode === 'restroom'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-300 hover:text-white'
@@ -443,8 +458,19 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'checklist' })}
+              className={`py-2 px-2 rounded-lg font-black text-xs transition-all whitespace-nowrap ${
+                projectorMode === 'checklist'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-300 hover:text-white'
+              }`}
+            >
+              ✅ Checklist
+            </button>
+            <button
+              type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'soundboard' })}
-              className={`flex-1 py-2 px-2 sm:px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
+              className={`py-2 px-2 rounded-lg font-black text-xs transition-all whitespace-nowrap ${
                 projectorMode === 'soundboard'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-300 hover:text-white'
@@ -763,6 +789,89 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </div>
           </section>
         )}
+
+        {/* Class Checklist Remote */}
+        <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <CheckSquare className="w-4 h-4 text-yellow-400" />
+              <h2 className="text-base font-black text-yellow-300">
+                Class Checklist ({checklistItems.filter((i) => i.completed).length}/
+                {checklistItems.length})
+              </h2>
+            </div>
+            {checklistItems.some((i) => i.completed) && (
+              <button
+                type="button"
+                onClick={onUncheckAllChecklist}
+                className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-bold text-xs rounded-lg border border-neutral-700 flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3 text-yellow-400" />
+                <span>Uncheck All</span>
+              </button>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = parseAndCleanChecklistInput(quickChecklistInput);
+              if (parsed.length === 0) return;
+              onAddChecklistItems(parsed);
+              setQuickChecklistInput('');
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={quickChecklistInput}
+              onChange={(e) => setQuickChecklistInput(e.target.value)}
+              placeholder="Add or paste item..."
+              className="flex-1 bg-black border border-neutral-800 focus:border-yellow-400 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={parseAndCleanChecklistInput(quickChecklistInput).length === 0}
+              className="px-3 py-2 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-black font-black text-xs rounded-xl shrink-0"
+            >
+              Add
+            </button>
+          </form>
+
+          {checklistItems.length === 0 ? (
+            <p className="text-xs text-neutral-400 bg-black border border-neutral-800 rounded-xl px-3 py-2.5">
+              No checklist items for {activeSection?.name || 'this class'}.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              {checklistItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onToggleChecklistItem(item)}
+                  className={`w-full text-left bg-black border rounded-xl px-3 py-2 flex items-center gap-2.5 transition-colors ${
+                    item.completed
+                      ? 'border-emerald-500/40 text-neutral-500'
+                      : 'border-neutral-800 hover:border-yellow-400/50 text-white'
+                  }`}
+                >
+                  {item.completed ? (
+                    <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-yellow-400 shrink-0" />
+                  )}
+                  <span
+                    className={`text-xs sm:text-sm font-bold break-words ${
+                      item.completed ? 'line-through' : ''
+                    }`}
+                  >
+                    {item.text}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Currently Out */}
         {outStudents.length > 0 && (

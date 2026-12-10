@@ -104,8 +104,16 @@ export interface SoundButton {
   updatedByEmail: string;
 }
 
-export type ActiveTab = 'groups' | 'soundboard' | 'restroom' | 'roster' | 'settings';
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  completed: boolean;
+  order: number;
+  updatedByEmail: string;
+}
+
+export type ActiveTab = 'groups' | 'soundboard' | 'restroom' | 'checklist' | 'roster' | 'settings';
 
 export type RestroomFilter = 'all' | 'out' | 'queued' | 'nopass' | 'low';
 
-export type ProjectorMode = 'groups' | 'restroom' | 'soundboard';
+export type ProjectorMode = 'groups' | 'restroom' | 'checklist' | 'soundboard';

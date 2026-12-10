@@ -13,6 +13,7 @@ import {
 import confetti from 'canvas-confetti';
 import { ChevronDown, ExternalLink, LogOut, MonitorPlay, Upload, Sparkles } from 'lucide-react';
 import { AuthGate } from './components/AuthGate';
+import { ChecklistTab } from './components/ChecklistTab';
 import { ColorGroupsTab } from './components/ColorGroupsTab';
 import { LiveRestroomBanner } from './components/LiveRestroomBanner';
 import {
@@ -40,12 +41,16 @@ import {
 } from './constants';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
+  addChecklistItemsToSection,
   addSoundButton,
   addStudentsToSection,
   clearAllRostersForNewYear,
   clearSectionRestroomQueue,
   clearSectionRoster,
+  copyChecklistToSections,
   createSection,
+  deleteChecklistItem,
+  deleteChecklistItems,
   deleteSectionWithChildren,
   deleteSoundButton,
   deleteStudentFromSection,
@@ -56,10 +61,14 @@ import {
   resetQuarterPassesForSection,
   saveGeneratedGroups,
   seedDefaultClassroom,
+  setAllChecklistItemsCompleted,
   setStudentRestroomQueue,
+  swapChecklistItemOrder,
   swapStudentQueueOrder,
+  toggleChecklistItem,
   toggleStudentAttendance,
   toggleStudentNoPass,
+  updateChecklistItemText,
   updateClassroomQuarter,
   updateClassroomSettings,
   updatePassLightStatus,
@@ -68,6 +77,7 @@ import {
 import {
   ActiveTab,
   BuiltinSoundPreset,
+  ChecklistItem,
   ClassSection,
   ClassroomConfig,
   GroupItem,
@@ -135,6 +145,7 @@ export default function App() {
   });
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [passLogs, setPassLogs] = useState<PassLog[]>([]);
+  const [checklistItems, setChecklistItems] = useState<ChecklistItem[]>([]);
   const [cloudSoundButtons, setCloudSoundButtons] = useState<SoundButton[]>([]);
   const [localSoundButtons, setLocalSoundButtons] = useState<SoundButton[]>([]);
   const [hiddenFavoriteSoundIds, setHiddenFavoriteSoundIds] = useState<string[]>(() => {
@@ -390,11 +401,12 @@ export default function App() {
 
   const effectiveSectionId = activeSection?.id || '';
 
-  // Active section students & passLogs listeners
+  // Active section students, passLogs & checklistItems listeners
   useEffect(() => {
     if (!isAuthorized || !classroomExists || !effectiveSectionId) {
       setStudents([]);
       setPassLogs([]);
+      setChecklistItems([]);
       return;
     }
 
@@ -469,9 +481,36 @@ export default function App() {
       },
     );
 
+    const checklistPath = `classrooms/${CLASSROOM_ID}/sections/${effectiveSectionId}/checklistItems`;
+    const checklistQuery = query(
+      collection(db, 'classrooms', CLASSROOM_ID, 'sections', effectiveSectionId, 'checklistItems'),
+      orderBy('order', 'asc'),
+      limit(150),
+    );
+    const unsubChecklist = onSnapshot(
+      checklistQuery,
+      (snap) => {
+        const list: ChecklistItem[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: String(data.id || d.id),
+            text: String(data.text || ''),
+            completed: Boolean(data.completed),
+            order: Number(data.order ?? 0),
+            updatedByEmail: String(data.updatedByEmail || ''),
+          };
+        });
+        setChecklistItems(list);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, checklistPath);
+      },
+    );
+
     return () => {
       unsubStudents();
       unsubLogs();
+      unsubChecklist();
     };
   }, [isAuthorized, classroomExists, effectiveSectionId]);
 
@@ -1108,6 +1147,97 @@ export default function App() {
     });
   };
 
+  const handleAddChecklistItems = async (texts: string[]) => {
+    if (!activeSection || texts.length === 0) return;
+    const maxOrder = checklistItems.reduce((max, item) => Math.max(max, item.order), -1);
+    const count = await addChecklistItemsToSection(
+      activeSection.id,
+      texts,
+      maxOrder + 1,
+      teacherEmail,
+    );
+    if (count > 0) {
+      showToast(
+        count === 1
+          ? `Added item to ${activeSection.name} checklist`
+          : `Added ${count} clean bullet items to ${activeSection.name}`,
+      );
+    }
+  };
+
+  const handleToggleChecklistItem = async (item: ChecklistItem) => {
+    if (!activeSection) return;
+    await toggleChecklistItem(activeSection.id, item.id, !item.completed, teacherEmail);
+  };
+
+  const handleEditChecklistItem = async (item: ChecklistItem, nextText: string) => {
+    if (!activeSection) return;
+    await updateChecklistItemText(activeSection.id, item.id, nextText, teacherEmail);
+    showToast('Updated checklist item');
+  };
+
+  const handleMoveChecklistItem = async (index: number, direction: 'up' | 'down') => {
+    if (!activeSection) return;
+    const targetIdx = direction === 'up' ? index - 1 : index + 1;
+    if (targetIdx < 0 || targetIdx >= checklistItems.length) return;
+    await swapChecklistItemOrder(
+      activeSection.id,
+      checklistItems[index],
+      checklistItems[targetIdx],
+      teacherEmail,
+    );
+  };
+
+  const handleDeleteChecklistItem = async (item: ChecklistItem) => {
+    if (!activeSection) return;
+    await deleteChecklistItem(activeSection.id, item.id);
+    showToast('Removed checklist item');
+  };
+
+  const handleUncheckAllChecklist = async () => {
+    if (!activeSection) return;
+    await setAllChecklistItemsCompleted(activeSection.id, checklistItems, false, teacherEmail);
+    showToast(`Unchecked all items for ${activeSection.name}`);
+  };
+
+  const handleClearCompletedChecklist = async () => {
+    if (!activeSection) return;
+    const doneItems = checklistItems.filter((item) => item.completed);
+    if (doneItems.length === 0) return;
+    await deleteChecklistItems(activeSection.id, doneItems);
+    showToast(`Cleared ${doneItems.length} completed item${doneItems.length === 1 ? '' : 's'}`);
+  };
+
+  const handleClearAllChecklist = () => {
+    if (!activeSection || checklistItems.length === 0) return;
+    setConfirmDialog({
+      title: 'Clear Class Checklist?',
+      message: `Remove all ${checklistItems.length} checklist items from "${activeSection.name}"?`,
+      onConfirm: () => {
+        setConfirmDialog(null);
+        void deleteChecklistItems(activeSection.id, checklistItems).then(() =>
+          showToast(`Cleared checklist for ${activeSection.name}`),
+        );
+      },
+    });
+  };
+
+  const handleCopyChecklistToSections = async (
+    targetSectionIds: string[],
+    options: { replaceExisting: boolean; resetCompleted: boolean },
+  ) => {
+    if (targetSectionIds.length === 0 || checklistItems.length === 0) return;
+    const updatedCount = await copyChecklistToSections(
+      targetSectionIds,
+      checklistItems,
+      options,
+      teacherEmail,
+    );
+    showToast(
+      `Copied checklist to ${updatedCount} ${updatedCount === 1 ? 'other class' : 'other classes'}!`,
+    );
+  };
+
   const handleExportFullYearCSV = async () => {
     try {
       let csv =
@@ -1311,6 +1441,10 @@ export default function App() {
         onMoveQueueItem={(idx, dir) => void handleMoveQueueItem(idx, dir)}
         onClearQueue={() => void handleClearQueue()}
         soundButtons={allSoundButtons}
+        checklistItems={checklistItems}
+        onToggleChecklistItem={(item) => void handleToggleChecklistItem(item)}
+        onAddChecklistItems={(texts) => void handleAddChecklistItems(texts)}
+        onUncheckAllChecklist={() => void handleUncheckAllChecklist()}
         toast={toast}
         onToast={showToast}
       />
@@ -1441,9 +1575,11 @@ export default function App() {
                   setProjectorMode(
                     activeTab === 'restroom'
                       ? 'restroom'
-                      : activeTab === 'soundboard'
-                        ? 'soundboard'
-                        : 'groups',
+                      : activeTab === 'checklist'
+                        ? 'checklist'
+                        : activeTab === 'soundboard'
+                          ? 'soundboard'
+                          : 'groups',
                   );
                   setProjectorOpen(true);
                 }}
@@ -1483,6 +1619,11 @@ export default function App() {
                 id: 'restroom',
                 label: `🚻 Restroom Tracker (${config.activeQuarter})`,
                 count: outStudents.length,
+              },
+              {
+                id: 'checklist',
+                label: '✅ Checklist',
+                count: checklistItems.filter((item) => !item.completed).length,
               },
               { id: 'roster', label: '📋 Class Roster' },
               { id: 'settings', label: '⚙️ Group Rules & Class Manager' },
@@ -1605,6 +1746,27 @@ export default function App() {
               onOpenHistory={(s) => setHistoryStudentId(s.id)}
               onExportFullYearCSV={() => void handleExportFullYearCSV()}
               onToast={showToast}
+            />
+          )}
+
+          {activeTab === 'checklist' && (
+            <ChecklistTab
+              section={activeSection}
+              sections={sections}
+              items={checklistItems}
+              onAddItems={handleAddChecklistItems}
+              onToggleItem={handleToggleChecklistItem}
+              onEditItem={handleEditChecklistItem}
+              onMoveItem={handleMoveChecklistItem}
+              onDeleteItem={handleDeleteChecklistItem}
+              onUncheckAll={handleUncheckAllChecklist}
+              onClearCompleted={handleClearCompletedChecklist}
+              onClearAll={handleClearAllChecklist}
+              onCopyToSections={handleCopyChecklistToSections}
+              onOpenProjector={() => {
+                setProjectorMode('checklist');
+                setProjectorOpen(true);
+              }}
             />
           )}
 
@@ -1763,6 +1925,10 @@ export default function App() {
           setPlayingSoundId(null);
         }}
         playingSoundId={playingSoundId}
+        checklistItems={checklistItems}
+        onToggleChecklistItem={(item) => void handleToggleChecklistItem(item)}
+        onAddChecklistItems={(texts) => void handleAddChecklistItems(texts)}
+        onUncheckAllChecklist={() => void handleUncheckAllChecklist()}
       />
 
       <PassHistoryModal

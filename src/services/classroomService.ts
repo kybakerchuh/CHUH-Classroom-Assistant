@@ -14,6 +14,7 @@ import {
 import { CLASSROOM_ID, DEFAULT_TEACHER_SECTIONS } from '../constants';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  ChecklistItem,
   ClassroomConfig,
   ColorKey,
   GroupItem,
@@ -23,6 +24,7 @@ import {
   SoundButton,
   StudentRecord,
 } from '../types';
+import { cleanSingleChecklistLine } from '../utils/checklistFormat';
 import { getQuarterPassStats, getQuarterUsedField, sanitizeFirestoreId } from '../utils/formatting';
 
 const classroomDocRef = () => doc(db, 'classrooms', CLASSROOM_ID);
@@ -37,6 +39,10 @@ const passLogsColRef = (sectionId: string) =>
   collection(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'passLogs');
 const passLogDocRef = (sectionId: string, logId: string) =>
   doc(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'passLogs', logId);
+const checklistItemsColRef = (sectionId: string) =>
+  collection(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'checklistItems');
+const checklistItemDocRef = (sectionId: string, itemId: string) =>
+  doc(db, 'classrooms', CLASSROOM_ID, 'sections', sectionId, 'checklistItems', itemId);
 const soundButtonDocRef = (buttonId: string) =>
   doc(db, 'classrooms', CLASSROOM_ID, 'soundButtons', buttonId);
 
@@ -138,6 +144,11 @@ async function wipeAllSectionsAndChildren(): Promise<void> {
       deleteOps.push((batch) => batch.delete(logDoc.ref));
     });
 
+    const checklistSnap = await getDocs(query(checklistItemsColRef(secId), limit(500)));
+    checklistSnap.docs.forEach((chkDoc) => {
+      deleteOps.push((batch) => batch.delete(chkDoc.ref));
+    });
+
     deleteOps.push((batch) => batch.delete(secDoc.ref));
   }
 
@@ -237,6 +248,8 @@ export async function deleteSectionWithChildren(sectionId: string): Promise<void
     studentsSnap.docs.forEach((d) => deleteOps.push((batch) => batch.delete(d.ref)));
     const logsSnap = await getDocs(query(passLogsColRef(sectionId), limit(500)));
     logsSnap.docs.forEach((d) => deleteOps.push((batch) => batch.delete(d.ref)));
+    const checklistSnap = await getDocs(query(checklistItemsColRef(sectionId), limit(500)));
+    checklistSnap.docs.forEach((d) => deleteOps.push((batch) => batch.delete(d.ref)));
     deleteOps.push((batch) => batch.delete(sectionDocRef(sectionId)));
     await commitInChunks(deleteOps);
   } catch (error) {
@@ -869,5 +882,219 @@ export async function deleteSoundButton(buttonId: string): Promise<void> {
     await deleteDoc(soundButtonDocRef(buttonId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addChecklistItemsToSection(
+  sectionId: string,
+  texts: string[],
+  startingOrder: number,
+  email: string,
+): Promise<number> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems`;
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = [];
+    let addedCount = 0;
+
+    texts.forEach((rawText, idx) => {
+      const cleaned = cleanSingleChecklistLine(rawText);
+      if (!cleaned) return;
+      const itemId = createUniqueId(`chk_${idx}`);
+      const safeOrder = Math.min(500, Math.max(0, Math.floor(startingOrder + addedCount)));
+      addedCount++;
+      ops.push((batch) => {
+        batch.set(checklistItemDocRef(sectionId, itemId), {
+          id: itemId,
+          text: cleaned,
+          completed: false,
+          order: safeOrder,
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        });
+      });
+    });
+
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
+    return addedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function toggleChecklistItem(
+  sectionId: string,
+  itemId: string,
+  completed: boolean,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems/${itemId}`;
+  try {
+    await updateDoc(checklistItemDocRef(sectionId, itemId), {
+      completed,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateChecklistItemText(
+  sectionId: string,
+  itemId: string,
+  text: string,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems/${itemId}`;
+  const cleaned = cleanSingleChecklistLine(text);
+  if (!cleaned) return;
+  try {
+    await updateDoc(checklistItemDocRef(sectionId, itemId), {
+      text: cleaned,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function swapChecklistItemOrder(
+  sectionId: string,
+  firstItem: ChecklistItem,
+  secondItem: ChecklistItem,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems`;
+  try {
+    const firstOrder = Math.min(500, Math.max(0, Math.floor(firstItem.order)));
+    let secondOrder = Math.min(500, Math.max(0, Math.floor(secondItem.order)));
+    if (firstOrder === secondOrder) {
+      secondOrder = firstOrder < 500 ? firstOrder + 1 : firstOrder - 1;
+    }
+
+    const batch = writeBatch(db);
+    batch.update(checklistItemDocRef(sectionId, firstItem.id), {
+      order: secondOrder,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    batch.update(checklistItemDocRef(sectionId, secondItem.id), {
+      order: firstOrder,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteChecklistItem(sectionId: string, itemId: string): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems/${itemId}`;
+  try {
+    await deleteDoc(checklistItemDocRef(sectionId, itemId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function setAllChecklistItemsCompleted(
+  sectionId: string,
+  items: ChecklistItem[],
+  completed: boolean,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems`;
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = items
+      .filter((item) => item.completed !== completed)
+      .map((item) => (batch) => {
+        batch.update(checklistItemDocRef(sectionId, item.id), {
+          completed,
+          updatedAt: serverTimestamp(),
+          updatedByEmail: email,
+        });
+      });
+
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteChecklistItems(
+  sectionId: string,
+  items: ChecklistItem[],
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems`;
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = items.map((item) => (batch) => {
+      batch.delete(checklistItemDocRef(sectionId, item.id));
+    });
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function copyChecklistToSections(
+  targetSectionIds: string[],
+  items: ChecklistItem[],
+  options: { replaceExisting: boolean; resetCompleted: boolean },
+  email: string,
+): Promise<number> {
+  const path = `classrooms/${CLASSROOM_ID}/sections`;
+  if (targetSectionIds.length === 0 || items.length === 0) return 0;
+
+  try {
+    const ops: Array<(batch: WriteBatch) => void> = [];
+
+    for (const targetSectionId of targetSectionIds) {
+      const existingSnap = await getDocs(query(checklistItemsColRef(targetSectionId), limit(500)));
+      let baseOrder = 0;
+
+      if (options.replaceExisting) {
+        existingSnap.docs.forEach((docSnap) => {
+          ops.push((batch) => batch.delete(docSnap.ref));
+        });
+      } else {
+        const maxOrder = existingSnap.docs.reduce((max, docSnap) => {
+          const ord = Number(docSnap.data().order ?? 0);
+          return Math.max(max, Number.isFinite(ord) ? ord : 0);
+        }, -1);
+        baseOrder = maxOrder + 1;
+      }
+
+      items.forEach((item, idx) => {
+        const cleanText = cleanSingleChecklistLine(item.text);
+        if (!cleanText) return;
+        const newId = createUniqueId(`chk_${idx}`);
+        const safeOrder = Math.min(500, Math.max(0, Math.floor(baseOrder + idx)));
+        ops.push((batch) => {
+          batch.set(checklistItemDocRef(targetSectionId, newId), {
+            id: newId,
+            text: cleanText,
+            completed: options.resetCompleted ? false : Boolean(item.completed),
+            order: safeOrder,
+            updatedAt: serverTimestamp(),
+            updatedByEmail: email,
+          });
+        });
+      });
+    }
+
+    if (ops.length > 0) {
+      await commitInChunks(ops);
+    }
+    return targetSectionIds.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

@@ -1,7 +1,20 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, ListOrdered, Play, RefreshCw, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  CheckSquare,
+  ExternalLink,
+  ListOrdered,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { COLOR_DEFINITIONS, suggestEmojiForSoundLabel } from '../constants';
 import {
+  ChecklistItem,
   ClassSection,
   ClassroomConfig,
   GroupItem,
@@ -10,6 +23,7 @@ import {
   SoundButton,
   StudentRecord,
 } from '../types';
+import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
 import { PassTrafficLightProjectorCard } from './PassTrafficLight';
@@ -127,6 +141,10 @@ interface ProjectorOverlayProps {
   onPlaySound: (btn: SoundButton) => void;
   onStopAllSounds: () => void;
   playingSoundId: string | null;
+  checklistItems: ChecklistItem[];
+  onToggleChecklistItem: (item: ChecklistItem) => void;
+  onAddChecklistItems: (texts: string[]) => void;
+  onUncheckAllChecklist: () => void;
 }
 
 export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
@@ -166,9 +184,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   onPlaySound,
   onStopAllSounds,
   playingSoundId,
+  checklistItems,
+  onToggleChecklistItem,
+  onAddChecklistItems,
+  onUncheckAllChecklist,
 }) => {
   const [showRestroomModal, setShowRestroomModal] = useState(false);
   const [restroomSearch, setRestroomSearch] = useState('');
+  const [quickChecklistInput, setQuickChecklistInput] = useState('');
 
   const [showGroupingModal, setShowGroupingModal] = useState(false);
   const [showTimerModal, setShowTimerModal] = useState(false);
@@ -377,6 +400,17 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => onChangeProjectorMode('checklist')}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                  projectorMode === 'checklist'
+                    ? 'bg-yellow-400 text-black shadow-sm'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                ✅ Checklist
+              </button>
+              <button
+                type="button"
                 onClick={() => onChangeProjectorMode('soundboard')}
                 className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
                   projectorMode === 'soundboard'
@@ -487,7 +521,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         </div>
       </div>
 
-      {projectorMode === 'groups' && (
+      {(projectorMode === 'groups' || projectorMode === 'checklist') && (
         <LiveRestroomBanner
           outStudents={outStudents}
           nowMs={nowMs}
@@ -756,6 +790,127 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               )}
             </section>
           </div>
+        </div>
+      ) : projectorMode === 'checklist' ? (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-2xl sm:text-3xl" aria-hidden="true">
+                ✅
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-yellow-300 truncate">
+                  Class Checklist — {activeSection?.name || 'Class'}
+                </h2>
+                <p className="text-xs sm:text-sm text-neutral-400">
+                  Tap any task to check it off as we finish it together
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="px-3.5 py-1.5 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-base sm:text-lg text-yellow-300">
+                {checklistItems.filter((item) => item.completed).length}/{checklistItems.length} Done
+              </span>
+              {checklistItems.some((item) => item.completed) && (
+                <button
+                  type="button"
+                  onClick={onUncheckAllChecklist}
+                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-sm rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4 text-yellow-400" />
+                  <span>Uncheck All</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = parseAndCleanChecklistInput(quickChecklistInput);
+              if (parsed.length === 0) return;
+              onAddChecklistItems(parsed);
+              setQuickChecklistInput('');
+            }}
+            className="flex items-center gap-2.5 shrink-0"
+          >
+            <input
+              type="text"
+              value={quickChecklistInput}
+              onChange={(e) => setQuickChecklistInput(e.target.value)}
+              placeholder="Quick add or paste bullet items for this class..."
+              className="flex-1 bg-neutral-950 border border-neutral-800 focus:border-yellow-400 rounded-2xl px-4 py-3 text-base sm:text-lg font-bold text-white placeholder-neutral-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={parseAndCleanChecklistInput(quickChecklistInput).length === 0}
+              className="px-5 py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-black font-black text-sm sm:text-base rounded-2xl flex items-center gap-1.5 shrink-0"
+            >
+              <Plus className="w-4 h-4 stroke-[2.75]" />
+              <span>Add</span>
+            </button>
+          </form>
+
+          {checklistItems.length === 0 ? (
+            <div className="flex-1 bg-neutral-950 border border-neutral-800 rounded-3xl flex items-center justify-center p-8 text-center">
+              <div className="space-y-2">
+                <p className="text-2xl sm:text-3xl font-black text-neutral-300">
+                  No checklist items yet for {activeSection?.name || 'this period'}
+                </p>
+                <p className="text-base sm:text-lg text-neutral-500">
+                  Add an item above or in the Checklist tab to display today&apos;s plan here.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              {checklistItems.map((item) => {
+                const isLargeList = checklistItems.length > 7;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onToggleChecklistItem(item)}
+                    className={`w-full text-left rounded-2xl border-2 transition-all flex items-center gap-4 sm:gap-5 ${
+                      isLargeList ? 'px-5 py-3.5' : 'px-6 py-4.5 sm:py-5'
+                    } ${
+                      item.completed
+                        ? 'bg-emerald-950/20 border-emerald-500/45'
+                        : 'bg-neutral-950 hover:bg-neutral-900 border-yellow-400/50 hover:border-yellow-400'
+                    }`}
+                  >
+                    <span
+                      className={`shrink-0 ${
+                        item.completed ? 'text-emerald-400' : 'text-yellow-400'
+                      }`}
+                    >
+                      {item.completed ? (
+                        <CheckSquare className={isLargeList ? 'w-8 h-8' : 'w-10 h-10'} />
+                      ) : (
+                        <Square className={isLargeList ? 'w-8 h-8' : 'w-10 h-10'} />
+                      )}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`rounded-full shrink-0 ${
+                        isLargeList ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'
+                      } ${item.completed ? 'bg-emerald-400' : 'bg-yellow-400'}`}
+                    />
+                    <span
+                      className={`font-black leading-tight break-words ${
+                        isLargeList
+                          ? 'text-xl sm:text-2xl lg:text-3xl'
+                          : 'text-2xl sm:text-3xl lg:text-4xl'
+                      } ${item.completed ? 'line-through text-neutral-500' : 'text-white'}`}
+                    >
+                      {item.text}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : projectorMode === 'soundboard' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">

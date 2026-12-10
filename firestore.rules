@@ -158,6 +158,23 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidChecklistItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'text', 'completed', 'order', 'updatedAt', 'updatedByEmail'
+        ])
+        && data.keys().hasOnly([
+          'id', 'text', 'completed', 'order', 'updatedAt', 'updatedByEmail'
+        ])
+        && isValidId(data.id)
+        && data.id == itemId
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 200
+        && data.completed is bool
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && isOwnAuditEmail(data.updatedByEmail);
+    }
+
     function isValidSoundButton(data, buttonId) {
       return data.keys().hasAll([
           'id', 'label', 'emoji', 'colorKey', 'kind', 'source', 'order', 'updatedAt', 'updatedByEmail'
@@ -286,6 +303,30 @@ service cloud.firestore {
             && (incoming().action == 'Quarter Reset' || studentExists(classroomId, sectionId, incoming().studentId));
           allow update: if false;
           allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(logId);
+        }
+
+        match /checklistItems/{itemId} {
+          allow get: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(itemId);
+          allow list: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId);
+          allow create: if isAllowedTeacher()
+            && classroomId == 'chuh-tigers'
+            && isValidId(sectionId)
+            && isValidId(itemId)
+            && isValidChecklistItem(incoming(), itemId)
+            && sectionExists(classroomId, sectionId);
+          allow update: if isAllowedTeacher()
+            && classroomId == 'chuh-tigers'
+            && isValidId(sectionId)
+            && isValidId(itemId)
+            && isValidChecklistItem(incoming(), itemId)
+            && incoming().id == existing().id
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt', 'updatedByEmail']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['text', 'completed', 'order', 'updatedAt', 'updatedByEmail'])
+            );
+          allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId) && isValidId(itemId);
         }
       }
 
