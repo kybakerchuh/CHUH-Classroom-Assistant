@@ -2,6 +2,71 @@ import { BuiltinSoundPreset } from '../types';
 
 const activeAudioElements = new Set<HTMLAudioElement>();
 const activeContexts = new Set<AudioContext>();
+let audioGestureUnlocked = false;
+
+export function hasAudioGesture(): boolean {
+  if (audioGestureUnlocked) return true;
+  if (typeof navigator !== 'undefined') {
+    const ua = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } })
+      .userActivation;
+    if (ua?.hasBeenActive) {
+      audioGestureUnlocked = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+export function unlockAudioOnGesture(): void {
+  audioGestureUnlocked = true;
+  const AudioCtx =
+    typeof window !== 'undefined'
+      ? window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext
+      : undefined;
+  if (!AudioCtx) return;
+
+  try {
+    activeContexts.forEach((ctx) => {
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+    });
+    if (activeContexts.size === 0) {
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      window.setTimeout(() => {
+        try {
+          if (ctx.state !== 'closed') void ctx.close();
+        } catch {
+          // Ignore cleanup errors
+        }
+      }, 250);
+    }
+  } catch {
+    // Ignore AudioContext unlock errors
+  }
+}
+
+export function installAudioUnlockListener(onUnlock?: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handle = () => {
+    const wasUnlocked = audioGestureUnlocked;
+    unlockAudioOnGesture();
+    if (!wasUnlocked && onUnlock) {
+      onUnlock();
+    }
+  };
+  window.addEventListener('pointerdown', handle, { passive: true, capture: true });
+  window.addEventListener('keydown', handle, { passive: true, capture: true });
+  return () => {
+    window.removeEventListener('pointerdown', handle, true);
+    window.removeEventListener('keydown', handle, true);
+  };
+}
 
 function createAudioContext(): AudioContext | null {
   try {
@@ -11,6 +76,9 @@ function createAudioContext(): AudioContext | null {
         .webkitAudioContext;
     if (!AudioCtx) return null;
     const ctx = new AudioCtx();
+    if (ctx.state === 'suspended' && hasAudioGesture()) {
+      void ctx.resume();
+    }
     activeContexts.add(ctx);
     return ctx;
   } catch {
@@ -50,7 +118,12 @@ export async function playAudioSrc(src: string): Promise<void> {
   audio.addEventListener('error', () => {
     activeAudioElements.delete(audio);
   });
-  await audio.play();
+  try {
+    await audio.play();
+  } catch (err) {
+    activeAudioElements.delete(audio);
+    throw err;
+  }
 }
 
 export function playTickSound(): void {
@@ -154,9 +227,18 @@ function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer 
   return buffer;
 }
 
-export function playBuiltinSound(preset: BuiltinSoundPreset): void {
+export function playBuiltinSound(preset: BuiltinSoundPreset): boolean {
   const ctx = createAudioContext();
-  if (!ctx) return;
+  if (!ctx) return false;
+  if (ctx.state === 'suspended' && !hasAudioGesture()) {
+    try {
+      void ctx.close();
+    } catch {
+      // Ignore cleanup
+    }
+    activeContexts.delete(ctx);
+    return false;
+  }
   const now = ctx.currentTime;
 
   try {
@@ -336,8 +418,9 @@ export function playBuiltinSound(preset: BuiltinSoundPreset): void {
         break;
       }
     }
+    return true;
   } catch {
-    // Audio playback blocked or unavailable
+    return false;
   }
 }
 

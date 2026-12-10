@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -20,8 +20,9 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { COLOR_DEFINITIONS } from '../constants';
+import { COLOR_DEFINITIONS, suggestEmojiForSoundLabel } from '../constants';
 import {
+  BuiltinSoundPreset,
   ClassSection,
   ClassroomConfig,
   PassLightStatus,
@@ -29,8 +30,19 @@ import {
   SoundButton,
   StudentRecord,
 } from '../types';
+import {
+  playAudioSrc,
+  playBuiltinSound,
+  stopAllBoardSounds,
+  unlockAudioOnGesture,
+} from '../utils/audio';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
-import { MainDisplayState, RemoteMessage } from '../utils/remoteChannel';
+import {
+  MainDisplayState,
+  RemoteMessage,
+  subscribeRemoteMessages,
+} from '../utils/remoteChannel';
+import { getLocalSoundObjectUrl } from '../utils/soundStorage';
 import { PassTrafficLightPanel } from './PassTrafficLight';
 
 interface RemoteControlViewProps {
@@ -55,6 +67,7 @@ interface RemoteControlViewProps {
   onClearQueue: () => void;
   soundButtons: SoundButton[];
   toast: { msg: string; type: 'success' | 'error' } | null;
+  onToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
 export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
@@ -79,17 +92,157 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   onClearQueue,
   soundButtons,
   toast,
+  onToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<RestroomFilter>('all');
   const [showGroupOptions, setShowGroupOptions] = useState(false);
   const [customMin, setCustomMin] = useState(5);
   const [customSec, setCustomSec] = useState(0);
+  const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
+
+  const pendingSoundRequestsRef = useRef<
+    Map<
+      string,
+      {
+        fallbackTimerId: number | null;
+        cleanupTimerId: number;
+        label: string;
+        playLocal: () => void;
+      }
+    >
+  >(new Map());
+
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+
+  useEffect(() => {
+    const pendingMap = pendingSoundRequestsRef.current;
+    const unsub = subscribeRemoteMessages((msg) => {
+      if (msg.type !== 'CMD_SOUND_ACK') return;
+      const entry = pendingMap.get(msg.requestId);
+      if (!entry) return;
+
+      if (entry.fallbackTimerId !== null) {
+        window.clearTimeout(entry.fallbackTimerId);
+        entry.fallbackTimerId = null;
+      }
+
+      if (msg.status === 'failed') {
+        window.clearTimeout(entry.cleanupTimerId);
+        pendingMap.delete(msg.requestId);
+        if (msg.reason === 'autoplay') {
+          entry.playLocal();
+        } else {
+          onToastRef.current(`Could not play "${entry.label}" audio link.`, 'error');
+        }
+      }
+    });
+
+    return () => {
+      unsub();
+      pendingMap.forEach((entry) => {
+        if (entry.fallbackTimerId !== null) window.clearTimeout(entry.fallbackTimerId);
+        window.clearTimeout(entry.cleanupTimerId);
+      });
+      pendingMap.clear();
+    };
+  }, []);
 
   const isMainConnected =
     mainState !== null && Math.abs(nowMs - mainState.sentAtMs) < 12000;
   const projectorOpen = mainState?.projectorOpen ?? false;
   const projectorMode = mainState?.projectorMode ?? 'groups';
+
+  const playSoundLocally = (btn: SoundButton) => {
+    if (btn.kind === 'builtin') {
+      playBuiltinSound(btn.source as BuiltinSoundPreset);
+      return;
+    }
+    if (btn.kind === 'local_file') {
+      void getLocalSoundObjectUrl(btn.source).then((objUrl) => {
+        if (!objUrl) {
+          onToast(`Could not load "${btn.label}" from browser storage.`, 'error');
+          return;
+        }
+        void playAudioSrc(objUrl).catch(() => {
+          onToast(`Could not play "${btn.label}".`, 'error');
+        });
+      });
+      return;
+    }
+    if (btn.kind === 'audio_url') {
+      void playAudioSrc(btn.source).catch(() => {
+        onToast(`Could not play "${btn.label}" audio link.`, 'error');
+      });
+    }
+  };
+
+  const handleTriggerSound = (btn: SoundButton) => {
+    if (btn.kind === 'myinstants') return;
+
+    unlockAudioOnGesture();
+    setPlayingSoundId(btn.id);
+    window.setTimeout(() => {
+      setPlayingSoundId((curr) => (curr === btn.id ? null : curr));
+    }, 1100);
+
+    const canTryMainDisplay = isMainConnected && Boolean(mainState?.audioReady);
+    if (!canTryMainDisplay) {
+      playSoundLocally(btn);
+      if (isMainConnected) {
+        onSendCommand({
+          type: 'CMD_PLAY_SOUND',
+          kind: btn.kind,
+          source: btn.source,
+          label: btn.label,
+          buttonId: btn.id,
+          visualOnly: true,
+        });
+      }
+      return;
+    }
+
+    const requestId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const fallbackTimerId = window.setTimeout(() => {
+      const entry = pendingSoundRequestsRef.current.get(requestId);
+      if (!entry) return;
+      window.clearTimeout(entry.cleanupTimerId);
+      pendingSoundRequestsRef.current.delete(requestId);
+      entry.playLocal();
+    }, 160);
+
+    const cleanupTimerId = window.setTimeout(() => {
+      pendingSoundRequestsRef.current.delete(requestId);
+    }, 3000);
+
+    pendingSoundRequestsRef.current.set(requestId, {
+      fallbackTimerId,
+      cleanupTimerId,
+      label: btn.label,
+      playLocal: () => playSoundLocally(btn),
+    });
+
+    onSendCommand({
+      type: 'CMD_PLAY_SOUND',
+      kind: btn.kind,
+      source: btn.source,
+      label: btn.label,
+      buttonId: btn.id,
+      requestId,
+    });
+  };
+
+  const handleStopSounds = () => {
+    stopAllBoardSounds();
+    setPlayingSoundId(null);
+    pendingSoundRequestsRef.current.forEach((entry) => {
+      if (entry.fallbackTimerId !== null) window.clearTimeout(entry.fallbackTimerId);
+      window.clearTimeout(entry.cleanupTimerId);
+    });
+    pendingSoundRequestsRef.current.clear();
+    onSendCommand({ type: 'CMD_STOP_SOUNDS' });
+  };
 
   const outStudents = useMemo(
     () => students.filter((s) => s.isCurrentlyOut),
@@ -165,7 +318,9 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
                       ? projectorOpen
                         ? projectorMode === 'restroom'
                           ? 'Main Display: Restroom Projector On'
-                          : 'Main Display: Groups Projector On'
+                          : projectorMode === 'soundboard'
+                            ? 'Main Display: Soundboard Projector On'
+                            : 'Main Display: Groups Projector On'
                         : 'Main Display Linked'
                       : 'Cloud Sync Ready'}
                   </span>
@@ -231,11 +386,11 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 bg-black border border-neutral-800 rounded-xl p-1">
+          <div className="flex items-center gap-1.5 bg-black border border-neutral-800 rounded-xl p-1">
             <button
               type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'groups' })}
-              className={`flex-1 py-2 px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
+              className={`flex-1 py-2 px-2 sm:px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
                 projectorMode === 'groups'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-300 hover:text-white'
@@ -246,13 +401,24 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             <button
               type="button"
               onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'restroom' })}
-              className={`flex-1 py-2 px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
+              className={`flex-1 py-2 px-2 sm:px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
                 projectorMode === 'restroom'
                   ? 'bg-yellow-400 text-black shadow-sm'
                   : 'text-neutral-300 hover:text-white'
               }`}
             >
-              🚦 Restroom Tracker
+              🚦 Restroom
+            </button>
+            <button
+              type="button"
+              onClick={() => onSendCommand({ type: 'CMD_SET_PROJECTOR_MODE', mode: 'soundboard' })}
+              className={`flex-1 py-2 px-2 sm:px-3 rounded-lg font-black text-xs sm:text-sm transition-all whitespace-nowrap ${
+                projectorMode === 'soundboard'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-300 hover:text-white'
+              }`}
+            >
+              🔊 Soundboard
             </button>
           </div>
         </header>
@@ -486,8 +652,8 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
           </div>
         </section>
 
-        {/* Quick Soundboard (Plays on Main Display) */}
-        {soundButtons.some((b) => b.kind === 'builtin' || b.kind === 'audio_url') && (
+        {/* Quick Soundboard */}
+        {soundButtons.length > 0 && (
           <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -498,7 +664,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onSendCommand({ type: 'CMD_STOP_SOUNDS' })}
+                onClick={handleStopSounds}
                 className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-bold text-xs rounded-lg border border-rose-500/30 flex items-center gap-1"
               >
                 <VolumeX className="w-3.5 h-3.5" />
@@ -507,34 +673,61 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {soundButtons
-                .filter(
-                  (b): b is SoundButton & { kind: 'builtin' | 'audio_url' } =>
-                    b.kind === 'builtin' || b.kind === 'audio_url',
-                )
-                .map((b) => {
-                  const color = COLOR_DEFINITIONS[b.colorKey] || COLOR_DEFINITIONS.yellow;
+              {soundButtons.map((b) => {
+                const color = COLOR_DEFINITIONS[b.colorKey] || COLOR_DEFINITIONS.yellow;
+                const isPlaying = playingSoundId === b.id;
+                const displayEmoji =
+                  !b.emoji || b.emoji === '🔊' ? suggestEmojiForSoundLabel(b.label) : b.emoji;
+
+                if (b.kind === 'myinstants') {
                   return (
-                    <button
+                    <div
                       key={b.id}
-                      type="button"
-                      onClick={() =>
-                        onSendCommand({
-                          type: 'CMD_PLAY_SOUND',
-                          kind: b.kind,
-                          source: b.source,
-                          label: b.label,
-                        })
-                      }
-                      className={`bg-black hover:bg-neutral-900 border ${color.cardBorder} rounded-xl px-3 py-2.5 flex items-center gap-2 text-left active:scale-[0.98] transition-all`}
+                      className={`relative overflow-hidden bg-black hover:bg-neutral-900 border ${color.cardBorder} rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-left transition-all cursor-pointer`}
                     >
-                      <span className="text-lg shrink-0">{b.emoji}</span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-lg shrink-0">{displayEmoji}</span>
+                        <span className={`text-xs sm:text-sm font-black ${color.headerText} truncate`}>
+                          {b.label}
+                        </span>
+                      </div>
+                      <Play className={`w-3.5 h-3.5 shrink-0 fill-current ${color.headerText}`} />
+                      <iframe
+                        title={b.label}
+                        src={b.source}
+                        width={94}
+                        height={89}
+                        scrolling="no"
+                        sandbox="allow-scripts allow-same-origin"
+                        className="absolute top-0 left-0 w-[94px] h-[89px] origin-top-left scale-[3.5] opacity-[0.005] cursor-pointer border-0 z-10"
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => handleTriggerSound(b)}
+                    className={`bg-black hover:bg-neutral-900 border ${color.cardBorder} rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-left active:scale-[0.98] transition-all cursor-pointer ${
+                      isPlaying ? 'ring-2 ring-yellow-400 bg-neutral-900' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-lg shrink-0">{displayEmoji}</span>
                       <span className={`text-xs sm:text-sm font-black ${color.headerText} truncate`}>
                         {b.label}
                       </span>
-                    </button>
-                  );
-                })}
+                    </div>
+                    {isPlaying ? (
+                      <Volume2 className="w-3.5 h-3.5 shrink-0 text-yellow-400 animate-pulse" />
+                    ) : (
+                      <Play className={`w-3.5 h-3.5 shrink-0 fill-current ${color.headerText}`} />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}

@@ -1,11 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
-  ExternalLink,
-  Link2,
   Music,
   Play,
   Plus,
+  RotateCcw,
   Sparkles,
   Upload,
   Volume2,
@@ -15,13 +14,22 @@ import {
 import {
   COLOR_DEFINITIONS,
   COLOR_PALETTE_ORDER,
+  FAVORITE_MYINSTANTS_SLUGS,
   SOUND_EMOJIS,
   SOUND_PRESETS,
+  deduplicateAndSortSoundButtons,
+  extractMyInstantsSlug,
+  suggestEmojiForSoundLabel,
 } from '../constants';
 import { BuiltinSoundPreset, ColorKey, SoundButton } from '../types';
 import { parseSoundUrlOrEmbed, playBuiltinSound } from '../utils/audio';
 
 interface SoundboardTabProps {
+  favoriteButtons: SoundButton[];
+  hiddenFavoritesCount: number;
+  onHideFavorite: (buttonId: string) => void;
+  onUnhideFavorite: (buttonId: string) => void;
+  onRestoreFavorites: () => void;
   cloudButtons: SoundButton[];
   localButtons: SoundButton[];
   onAddCloudButton: (input: {
@@ -48,6 +56,11 @@ interface SoundboardTabProps {
 type AddSourceTab = 'myinstants' | 'upload' | 'builtin' | 'audio_url';
 
 export const SoundboardTab: React.FC<SoundboardTabProps> = ({
+  favoriteButtons,
+  hiddenFavoritesCount,
+  onHideFavorite,
+  onUnhideFavorite,
+  onRestoreFavorites,
   cloudButtons,
   localButtons,
   onAddCloudButton,
@@ -68,17 +81,24 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [label, setLabel] = useState('');
   const [emoji, setEmoji] = useState('🔊');
+  const [emojiManuallyChosen, setEmojiManuallyChosen] = useState(false);
   const [colorKey, setColorKey] = useState<ColorKey>('yellow');
   const [saving, setSaving] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const favoriteIdSet = useMemo(
+    () => new Set(favoriteButtons.map((b) => b.id)),
+    [favoriteButtons],
+  );
+
   const allButtons = useMemo(
     () =>
-      [...cloudButtons, ...localButtons].sort(
-        (a, b) => a.order - b.order || a.label.localeCompare(b.label),
-      ),
-    [cloudButtons, localButtons],
+      deduplicateAndSortSoundButtons(favoriteButtons, [
+        ...cloudButtons,
+        ...localButtons,
+      ]),
+    [favoriteButtons, cloudButtons, localButtons],
   );
 
   const existingBuiltinKeys = useMemo(
@@ -100,6 +120,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
     setSelectedFile(null);
     setLabel('');
     setEmoji('🔊');
+    setEmojiManuallyChosen(false);
     setColorKey('yellow');
     setShowAddModal(true);
   };
@@ -121,9 +142,23 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           );
           return;
         }
+        const slug = extractMyInstantsSlug(parsed.source);
+        const matchingFavId = slug ? FAVORITE_MYINSTANTS_SLUGS[slug] : undefined;
+        if (matchingFavId) {
+          if (!favoriteIdSet.has(matchingFavId)) {
+            onUnhideFavorite(matchingFavId);
+          } else {
+            onToast('That sound is already on your Soundboard!');
+          }
+          setShowAddModal(false);
+          return;
+        }
+        const finalLabel = label.trim() || parsed.suggestedLabel;
+        const resolvedEmoji =
+          emoji === '🔊' ? suggestEmojiForSoundLabel(finalLabel) : emoji;
         await onAddCloudButton({
-          label: label.trim() || parsed.suggestedLabel,
-          emoji,
+          label: finalLabel,
+          emoji: resolvedEmoji,
           colorKey,
           kind: parsed.kind,
           source: parsed.source,
@@ -135,9 +170,12 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
       if (sourceTab === 'builtin') {
         const presetMeta =
           SOUND_PRESETS.find((p) => p.key === selectedPreset) || SOUND_PRESETS[0];
+        const finalLabel = label.trim() || presetMeta.label;
+        const resolvedEmoji =
+          emoji === '🔊' ? suggestEmojiForSoundLabel(finalLabel) || presetMeta.emoji : emoji;
         await onAddCloudButton({
-          label: label.trim() || presetMeta.label,
-          emoji: emoji || presetMeta.emoji,
+          label: finalLabel,
+          emoji: resolvedEmoji || presetMeta.emoji,
           colorKey,
           kind: 'builtin',
           source: presetMeta.key,
@@ -152,9 +190,12 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           return;
         }
         const fileLabel = selectedFile.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ');
+        const finalLabel = label.trim() || fileLabel || 'My Audio Clip';
+        const resolvedEmoji =
+          emoji === '🔊' ? suggestEmojiForSoundLabel(finalLabel) : emoji;
         await onAddLocalClip({
-          label: label.trim() || fileLabel || 'My Audio Clip',
-          emoji,
+          label: finalLabel,
+          emoji: resolvedEmoji,
           colorKey,
           file: selectedFile,
         });
@@ -177,6 +218,18 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
     });
   };
 
+  const handleRemoveButton = (btn: SoundButton) => {
+    if (favoriteIdSet.has(btn.id)) {
+      onHideFavorite(btn.id);
+      return;
+    }
+    if (btn.kind === 'local_file') {
+      void onDeleteLocalClip(btn.id);
+      return;
+    }
+    void onDeleteCloudButton(btn.id);
+  };
+
   const showStarterDrawer = allButtons.length === 0 || showStarters;
 
   return (
@@ -188,12 +241,22 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
             Classroom Soundboard
           </h2>
           <p className="text-base sm:text-lg text-neutral-300 mt-1.5">
-            Build just your favorite buttons—add MyInstants links, uploaded MP3 clips, or built-in
-            classroom sounds.
+            Tap any sound button below, or add built-in classroom chimes and uploaded MP3 clips.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {hiddenFavoritesCount > 0 && (
+            <button
+              type="button"
+              onClick={onRestoreFavorites}
+              className="px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-emerald-300 font-extrabold text-sm sm:text-base rounded-xl border border-emerald-500/35 flex items-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Restore {hiddenFavoritesCount} Hidden</span>
+            </button>
+          )}
+
           {allButtons.length > 0 && (
             <button
               type="button"
@@ -220,7 +283,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
             className="px-5 py-3 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-black text-sm sm:text-base rounded-xl shadow-lg flex items-center gap-2 transition-all whitespace-nowrap"
           >
             <Plus className="w-5 h-5 stroke-[2.5]" />
-            <span>Add Favorite Button</span>
+            <span>Add Sound</span>
           </button>
         </div>
       </div>
@@ -231,31 +294,21 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3">
             <div>
               <h3 className="text-lg sm:text-xl font-black text-yellow-300">
-                Quick-Add Built-In Favorites
+                Quick-Add Built-In Sounds
               </h3>
               <p className="text-sm text-neutral-400">
                 Works offline and never blocked by school Wi-Fi. Preview any sound or click + to add
                 it to your board.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openModalWithTab('myinstants')}
-                className="px-3.5 py-2 bg-black hover:bg-neutral-900 text-yellow-300 font-bold text-xs sm:text-sm rounded-xl border border-yellow-400/40 flex items-center gap-1.5"
-              >
-                <Link2 className="w-4 h-4" />
-                <span>Paste MyInstants Link</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openModalWithTab('upload')}
-                className="px-3.5 py-2 bg-black hover:bg-neutral-900 text-emerald-300 font-bold text-xs sm:text-sm rounded-xl border border-emerald-500/40 flex items-center gap-1.5"
-              >
-                <Upload className="w-4 h-4" />
-                <span>Upload MP3 File</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => openModalWithTab('upload')}
+              className="px-3.5 py-2 bg-black hover:bg-neutral-900 text-emerald-300 font-bold text-xs sm:text-sm rounded-xl border border-emerald-500/40 flex items-center gap-1.5"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Upload MP3 File</span>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -313,7 +366,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
         </section>
       )}
 
-      {/* Saved Favorite Buttons Grid */}
+      {/* Soundboard Buttons Grid */}
       {allButtons.length === 0 ? (
         <div className="py-12 px-6 text-center bg-neutral-950/90 border border-neutral-800 rounded-2xl space-y-3">
           <div className="text-5xl">🔊</div>
@@ -321,141 +374,115 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
             Your Soundboard Is Empty
           </h3>
           <p className="text-sm sm:text-base text-neutral-400 max-w-lg mx-auto">
-            Pick a starter sound above, paste a link from <strong className="text-white">myinstants.com</strong>,
-            or upload a downloaded <strong className="text-white">.mp3</strong> file to add your
-            favorite buttons here.
+            Restore your favorite buttons above, pick a starter sound, or upload a downloaded{' '}
+            <strong className="text-white">.mp3</strong> file.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {allButtons.map((btn) => {
             const color = COLOR_DEFINITIONS[btn.colorKey] || COLOR_DEFINITIONS.yellow;
             const isPlaying = playingId === btn.id;
-
-            if (btn.kind === 'myinstants') {
-              const directPageUrl = btn.source.replace(/\/embed\/?$/i, '/');
-              return (
-                <div
-                  key={btn.id}
-                  className={`bg-neutral-950 border-2 ${color.cardBorder} rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-xl relative`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => void onDeleteCloudButton(btn.id)}
-                    title="Remove button"
-                    className="absolute top-3 right-3 p-1.5 bg-black hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-800 transition-colors"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-
-                  <div className="pr-8">
-                    <div className="flex items-center gap-2">
-                      <span className="text-2xl">{btn.emoji}</span>
-                      <h3 className={`text-lg sm:text-xl font-black ${color.headerText} truncate`}>
-                        {btn.label}
-                      </h3>
-                    </div>
-                    <span className="text-xs font-bold text-neutral-400 block mt-0.5">
-                      MyInstants Button
-                    </span>
-                  </div>
-
-                  <div className="bg-black border border-neutral-800 rounded-xl py-2 flex items-center justify-center overflow-hidden">
-                    <iframe
-                      title={btn.label}
-                      src={btn.source}
-                      width={110}
-                      height={190}
-                      sandbox="allow-scripts allow-same-origin allow-popups"
-                      className="border-0 rounded-lg bg-transparent"
-                    />
-                  </div>
-
-                  <a
-                    href={directPageUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-bold text-neutral-400 hover:text-yellow-300 flex items-center justify-center gap-1 py-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open on MyInstants</span>
-                  </a>
-                </div>
-              );
-            }
+            const displayEmoji =
+              !btn.emoji || btn.emoji === '🔊' ? suggestEmojiForSoundLabel(btn.label) : btn.emoji;
 
             const typeLabel =
               btn.kind === 'builtin'
                 ? 'Built-In Instant'
                 : btn.kind === 'local_file'
-                  ? 'Saved MP3 (This Browser)'
-                  : 'Audio URL';
+                  ? 'Saved MP3'
+                  : 'Sound Effect';
 
             return (
               <div
                 key={btn.id}
-                className={`bg-neutral-950 border-2 ${color.cardBorder} rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-xl relative transition-all ${
+                className={`bg-neutral-950 border-2 ${color.cardBorder} rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 shadow-xl relative transition-all ${
                   isPlaying ? 'ring-4 ring-yellow-400 scale-[1.01]' : ''
                 }`}
               >
                 <button
                   type="button"
-                  onClick={() =>
-                    void (btn.kind === 'local_file'
-                      ? onDeleteLocalClip(btn.id)
-                      : onDeleteCloudButton(btn.id))
-                  }
+                  onClick={() => handleRemoveButton(btn)}
                   title="Remove button"
-                  className="absolute top-3 right-3 z-10 p-1.5 bg-black hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-800 transition-colors"
+                  className="absolute top-2.5 right-2.5 z-20 p-1 bg-black hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-800 transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onPlayButton(btn)}
-                  className="flex-1 bg-black hover:bg-neutral-900/90 active:scale-[0.98] border border-white/10 rounded-xl p-5 flex flex-col items-center justify-center text-center gap-3 transition-all cursor-pointer min-h-[180px]"
-                >
-                  <span
-                    className={`text-5xl transition-transform ${
-                      isPlaying ? 'scale-110' : ''
-                    }`}
-                  >
-                    {btn.emoji}
-                  </span>
-                  <div className="space-y-1">
-                    <div className={`text-xl sm:text-2xl font-black ${color.headerText} leading-tight`}>
-                      {btn.label}
+                {btn.kind === 'myinstants' ? (
+                  <div className="relative overflow-hidden flex-1 bg-black hover:bg-neutral-900/90 border border-white/10 rounded-xl p-4 flex flex-col items-center justify-center text-center gap-2.5 transition-all cursor-pointer min-h-[180px] group/pad">
+                    <span className="text-4xl transition-transform group-hover/pad:scale-105">
+                      {displayEmoji}
+                    </span>
+                    <div className="space-y-0.5">
+                      <div className={`text-lg sm:text-xl font-black ${color.headerText} leading-tight`}>
+                        {btn.label}
+                      </div>
+                      <div className="text-[11px] font-bold text-neutral-400">{typeLabel}</div>
                     </div>
-                    <div className="text-xs font-bold text-neutral-400">{typeLabel}</div>
+                    <span
+                      className={`px-3.5 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1.5 ${color.badgeBg} text-black`}
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Play</span>
+                    </span>
+                    <iframe
+                      title={btn.label}
+                      src={btn.source}
+                      width={94}
+                      height={89}
+                      scrolling="no"
+                      sandbox="allow-scripts allow-same-origin"
+                      className="absolute top-0 left-0 w-[94px] h-[89px] origin-top-left scale-[3.5] opacity-[0.005] cursor-pointer border-0 z-10"
+                    />
                   </div>
-                  <span
-                    className={`px-4 py-1.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center gap-1.5 ${
-                      isPlaying
-                        ? 'bg-yellow-400 text-black'
-                        : `${color.badgeBg} text-black`
-                    }`}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onPlayButton(btn)}
+                    className="flex-1 bg-black hover:bg-neutral-900/90 active:scale-[0.98] border border-white/10 rounded-xl p-4 flex flex-col items-center justify-center text-center gap-2.5 transition-all cursor-pointer min-h-[180px]"
                   >
-                    {isPlaying ? (
-                      <>
-                        <Volume2 className="w-4 h-4 animate-pulse" />
-                        <span>Playing...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>Play Sound</span>
-                      </>
-                    )}
-                  </span>
-                </button>
+                    <span
+                      className={`text-4xl transition-transform ${
+                        isPlaying ? 'scale-110' : ''
+                      }`}
+                    >
+                      {displayEmoji}
+                    </span>
+                    <div className="space-y-0.5">
+                      <div className={`text-lg sm:text-xl font-black ${color.headerText} leading-tight`}>
+                        {btn.label}
+                      </div>
+                      <div className="text-[11px] font-bold text-neutral-400">{typeLabel}</div>
+                    </div>
+                    <span
+                      className={`px-3.5 py-1.5 rounded-xl font-black text-xs inline-flex items-center gap-1.5 ${
+                        isPlaying
+                          ? 'bg-yellow-400 text-black'
+                          : `${color.badgeBg} text-black`
+                      }`}
+                    >
+                      {isPlaying ? (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                          <span>Playing...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Play</span>
+                        </>
+                      )}
+                    </span>
+                  </button>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
-      {/* Add Favorite Modal */}
+      {/* Add Sound Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-7 max-w-lg w-full space-y-5 shadow-2xl animate-popIn relative max-h-[92vh] overflow-y-auto">
@@ -472,9 +499,9 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                 <Music className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <h3 className="text-xl font-black text-white">Add Favorite Sound Button</h3>
+                <h3 className="text-xl font-black text-white">Add Sound Button</h3>
                 <p className="text-xs text-neutral-400">
-                  Paste from MyInstants, upload an MP3, or pick a built-in sound
+                  Paste a MyInstants link, upload an MP3, or pick a built-in sound
                 </p>
               </div>
             </div>
@@ -518,13 +545,19 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                       const val = e.target.value;
                       setRawUrlInput(val);
                       const parsed = parseSoundUrlOrEmbed(val);
-                      if (parsed && !label.trim()) {
-                        setLabel(parsed.suggestedLabel);
+                      if (parsed) {
+                        const targetLabel = label.trim() || parsed.suggestedLabel;
+                        if (!label.trim()) {
+                          setLabel(parsed.suggestedLabel);
+                        }
+                        if (!emojiManuallyChosen) {
+                          setEmoji(suggestEmojiForSoundLabel(targetLabel));
+                        }
                       }
                     }}
                     placeholder={
                       sourceTab === 'myinstants'
-                        ? 'https://www.myinstants.com/en/instant/... or paste <iframe ...></iframe>'
+                        ? 'https://www.myinstants.com/en/instant/...'
                         : 'https://example.com/sound.mp3'
                     }
                     className="w-full bg-black border border-neutral-700 rounded-xl p-3 text-sm text-white placeholder-neutral-500 focus:ring-2 focus:ring-yellow-400 focus:outline-none"
@@ -536,13 +569,12 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                       }`}
                     >
                       {parsedUrlResult
-                        ? `Detected: ${parsedUrlResult.kind === 'myinstants' ? 'MyInstants Embed' : 'Direct Audio Link'}`
-                        : 'Could not recognize a valid https:// link or MyInstants embed.'}
+                        ? `Detected: ${parsedUrlResult.kind === 'myinstants' ? 'MyInstants Button' : 'Direct Audio Link'}`
+                        : 'Could not recognize a valid https:// link or MyInstants URL.'}
                     </p>
                   )}
                 </div>
               )}
-
               {sourceTab === 'upload' && (
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-yellow-300">
@@ -556,13 +588,17 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                     onChange={(e) => {
                       const f = e.target.files?.[0] || null;
                       setSelectedFile(f);
-                      if (f && !label.trim()) {
-                        setLabel(
-                          f.name
-                            .replace(/\.[a-z0-9]+$/i, '')
-                            .replace(/[-_]+/g, ' ')
-                            .slice(0, 50),
-                        );
+                      if (f) {
+                        const cleanName = f.name
+                          .replace(/\.[a-z0-9]+$/i, '')
+                          .replace(/[-_]+/g, ' ')
+                          .slice(0, 50);
+                        if (!label.trim()) {
+                          setLabel(cleanName);
+                        }
+                        if (!emojiManuallyChosen) {
+                          setEmoji(suggestEmojiForSoundLabel(label.trim() || cleanName));
+                        }
                       }
                     }}
                   />
@@ -594,6 +630,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                           setSelectedPreset(preset.key);
                           setLabel(preset.label);
                           setEmoji(preset.emoji);
+                          setEmojiManuallyChosen(false);
                           setColorKey(preset.colorKey);
                           playBuiltinSound(preset.key);
                         }}
@@ -617,8 +654,14 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                   type="text"
                   maxLength={50}
                   value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="e.g., Drumroll, Bruh, Class Bell..."
+                  onChange={(e) => {
+                    const nextLabel = e.target.value;
+                    setLabel(nextLabel);
+                    if (!emojiManuallyChosen) {
+                      setEmoji(suggestEmojiForSoundLabel(nextLabel));
+                    }
+                  }}
+                  placeholder="e.g., Drumroll, Class Bell..."
                   className="w-full bg-black border border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:ring-2 focus:ring-yellow-400 focus:outline-none"
                 />
               </div>
@@ -630,7 +673,10 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                     <button
                       key={em}
                       type="button"
-                      onClick={() => setEmoji(em)}
+                      onClick={() => {
+                        setEmoji(em);
+                        setEmojiManuallyChosen(true);
+                      }}
                       className={`w-9 h-9 rounded-lg text-lg flex items-center justify-center border transition-all ${
                         emoji === em
                           ? 'bg-yellow-400/20 border-yellow-400 scale-105'

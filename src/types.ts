@@ -108,4 +108,4 @@ export type ActiveTab = 'groups' | 'soundboard' | 'restroom' | 'roster' | 'setti
 
 export type RestroomFilter = 'all' | 'out' | 'queued' | 'nopass' | 'low';
 
-export type ProjectorMode = 'groups' | 'restroom';
+export type ProjectorMode = 'groups' | 'restroom' | 'soundboard';

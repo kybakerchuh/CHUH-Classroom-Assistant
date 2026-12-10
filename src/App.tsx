@@ -32,8 +32,11 @@ import {
   CLASSROOM_ID,
   COLOR_DEFINITIONS,
   COLOR_PALETTE_ORDER,
+  FAVORITE_MYINSTANTS_BUTTONS,
   PASS_LIGHT_META,
   PASS_LIGHT_ORDER,
+  deduplicateAndSortSoundButtons,
+  suggestEmojiForSoundLabel,
 } from './constants';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -76,6 +79,8 @@ import {
   StudentRecord,
 } from './types';
 import {
+  hasAudioGesture,
+  installAudioUnlockListener,
   playAudioSrc,
   playBuiltinSound,
   playFanfareSound,
@@ -83,12 +88,14 @@ import {
   playTickSound,
   playTimerAlarmSound,
   stopAllBoardSounds,
+  unlockAudioOnGesture,
 } from './utils/audio';
 import { formatDurationFromSeconds, isAllowedTeacherEmail } from './utils/formatting';
 import {
   getRemoteWindowUrl,
   MainDisplayState,
   postRemoteMessage,
+  registerRemoteTargetWindow,
   RemoteMessage,
   subscribeRemoteMessages,
 } from './utils/remoteChannel';
@@ -130,6 +137,15 @@ export default function App() {
   const [passLogs, setPassLogs] = useState<PassLog[]>([]);
   const [cloudSoundButtons, setCloudSoundButtons] = useState<SoundButton[]>([]);
   const [localSoundButtons, setLocalSoundButtons] = useState<SoundButton[]>([]);
+  const [hiddenFavoriteSoundIds, setHiddenFavoriteSoundIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('chuh_hidden_sound_favorites');
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
   const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('groups');
@@ -151,6 +167,7 @@ export default function App() {
   );
   const [mainDisplayState, setMainDisplayState] = useState<MainDisplayState | null>(null);
   const [remoteFallbackUrl, setRemoteFallbackUrl] = useState<string | null>(null);
+  const [mainAudioReady, setMainAudioReady] = useState(() => hasAudioGesture());
 
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
   const [spotlightWinner, setSpotlightWinner] = useState<SpotlightWinnerInfo | null>(null);
@@ -282,10 +299,14 @@ export default function App() {
           const data = d.data();
           const kind =
             data.kind === 'myinstants' || data.kind === 'audio_url' ? data.kind : 'builtin';
+          const label = String(data.label || 'Sound');
+          const rawEmoji = String(data.emoji || '').trim();
+          const emoji =
+            !rawEmoji || rawEmoji === '🔊' ? suggestEmojiForSoundLabel(label) : rawEmoji;
           return {
             id: String(data.id || d.id),
-            label: String(data.label || 'Sound'),
-            emoji: String(data.emoji || '🔊'),
+            label,
+            emoji,
             colorKey: (data.colorKey as SoundButton['colorKey']) || 'yellow',
             kind,
             source: String(data.source || 'bell'),
@@ -311,6 +332,54 @@ export default function App() {
   useEffect(() => {
     void listLocalSoundClips().then(setLocalSoundButtons);
   }, []);
+
+  useEffect(() => {
+    if (isRemoteMode) return;
+    try {
+      localStorage.setItem(
+        'chuh_hidden_sound_favorites',
+        JSON.stringify(hiddenFavoriteSoundIds),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [hiddenFavoriteSoundIds, isRemoteMode]);
+
+  useEffect(() => {
+    if (!isRemoteMode) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'chuh_hidden_sound_favorites') return;
+      try {
+        const parsed = e.newValue ? (JSON.parse(e.newValue) as unknown) : [];
+        setHiddenFavoriteSoundIds(
+          Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [],
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [isRemoteMode]);
+
+  useEffect(() => {
+    if (isRemoteMode) return;
+    return installAudioUnlockListener(() => setMainAudioReady(true));
+  }, [isRemoteMode]);
+
+  const visibleFavoriteSoundButtons = useMemo(
+    () => FAVORITE_MYINSTANTS_BUTTONS.filter((b) => !hiddenFavoriteSoundIds.includes(b.id)),
+    [hiddenFavoriteSoundIds],
+  );
+
+  const allSoundButtons = useMemo(
+    () =>
+      deduplicateAndSortSoundButtons(visibleFavoriteSoundButtons, [
+        ...cloudSoundButtons,
+        ...localSoundButtons,
+      ]),
+    [visibleFavoriteSoundButtons, cloudSoundButtons, localSoundButtons],
+  );
 
   // Keep activeSectionId valid when sections change
   const activeSection = useMemo(() => {
@@ -551,6 +620,7 @@ export default function App() {
       activeSectionId: effectiveSectionId,
       projectorOpen,
       projectorMode,
+      audioReady: mainAudioReady,
       timer: {
         showTimerBanner,
         timerTotalSec,
@@ -568,6 +638,7 @@ export default function App() {
       effectiveSectionId,
       projectorOpen,
       projectorMode,
+      mainAudioReady,
       showTimerBanner,
       timerTotalSec,
       timerRemainingSec,
@@ -576,6 +647,29 @@ export default function App() {
       spotlightWinner,
     ],
   );
+
+  const remoteHandlersRef = useRef({
+    buildMainSnapshot,
+    handleSpotlightSpin,
+    handleClearSpotlight,
+    handleStartTimer,
+    handleToggleTimer,
+    handleAddTimerMinute,
+    handleResetTimer,
+    handleCloseTimer,
+    showToast,
+  });
+  remoteHandlersRef.current = {
+    buildMainSnapshot,
+    handleSpotlightSpin,
+    handleClearSpotlight,
+    handleStartTimer,
+    handleToggleTimer,
+    handleAddTimerMinute,
+    handleResetTimer,
+    handleCloseTimer,
+    showToast,
+  };
 
   // Sync Main Display <-> Pop-Out Remote Window
   useEffect(() => {
@@ -601,9 +695,10 @@ export default function App() {
     }
 
     const unsub = subscribeRemoteMessages((msg) => {
+      const h = remoteHandlersRef.current;
       switch (msg.type) {
         case 'REMOTE_PING':
-          postRemoteMessage({ type: 'MAIN_STATE', payload: buildMainSnapshot() });
+          postRemoteMessage({ type: 'MAIN_STATE', payload: h.buildMainSnapshot() });
           break;
         case 'CMD_SET_SECTION':
           setActiveSectionId(msg.sectionId);
@@ -617,36 +712,84 @@ export default function App() {
           break;
         case 'CMD_SPOTLIGHT_SPIN':
           setProjectorOpen(true);
-          handleSpotlightSpin();
+          h.handleSpotlightSpin();
           break;
         case 'CMD_SPOTLIGHT_CLEAR':
-          handleClearSpotlight();
+          h.handleClearSpotlight();
           break;
         case 'CMD_TIMER_START':
           setProjectorOpen(true);
-          handleStartTimer(msg.seconds);
+          h.handleStartTimer(msg.seconds);
           break;
         case 'CMD_TIMER_TOGGLE':
-          handleToggleTimer();
+          h.handleToggleTimer();
           break;
         case 'CMD_TIMER_ADD_MIN':
-          handleAddTimerMinute();
+          h.handleAddTimerMinute();
           break;
         case 'CMD_TIMER_RESET':
-          handleResetTimer();
+          h.handleResetTimer();
           break;
         case 'CMD_TIMER_CLOSE':
-          handleCloseTimer();
+          h.handleCloseTimer();
           break;
-        case 'CMD_PLAY_SOUND':
+        case 'CMD_PLAY_SOUND': {
+          if (msg.buttonId) {
+            setPlayingSoundId(msg.buttonId);
+            window.setTimeout(() => {
+              setPlayingSoundId((curr) => (curr === msg.buttonId ? null : curr));
+            }, 1100);
+          }
+
+          if (msg.visualOnly) {
+            break;
+          }
+
+          const sendAck = (status: 'started' | 'failed', reason?: 'autoplay' | 'error') => {
+            if (!msg.requestId) return;
+            postRemoteMessage({
+              type: 'CMD_SOUND_ACK',
+              requestId: msg.requestId,
+              status,
+              reason,
+            });
+          };
+
           if (msg.kind === 'builtin') {
-            playBuiltinSound(msg.source as BuiltinSoundPreset);
+            const started = playBuiltinSound(msg.source as BuiltinSoundPreset);
+            if (started) {
+              sendAck('started');
+            } else {
+              sendAck('failed', 'autoplay');
+            }
+          } else if (msg.kind === 'local_file') {
+            sendAck('started');
+            void getLocalSoundObjectUrl(msg.source).then((objUrl) => {
+              if (!objUrl) {
+                sendAck('failed', 'error');
+                h.showToast(`Could not load "${msg.label}" from browser storage.`, 'error');
+                return;
+              }
+              void playAudioSrc(objUrl).catch((err) => {
+                const isAutoplay = err instanceof DOMException && err.name === 'NotAllowedError';
+                sendAck('failed', isAutoplay ? 'autoplay' : 'error');
+                if (!isAutoplay) {
+                  h.showToast(`Could not play "${msg.label}".`, 'error');
+                }
+              });
+            });
           } else {
-            void playAudioSrc(msg.source).catch(() =>
-              showToast(`Could not play "${msg.label}" audio link.`, 'error'),
-            );
+            sendAck('started');
+            void playAudioSrc(msg.source).catch((err) => {
+              const isAutoplay = err instanceof DOMException && err.name === 'NotAllowedError';
+              sendAck('failed', isAutoplay ? 'autoplay' : 'error');
+              if (!isAutoplay) {
+                h.showToast(`Could not play "${msg.label}" audio link.`, 'error');
+              }
+            });
           }
           break;
+        }
         case 'CMD_STOP_SOUNDS':
           stopAllBoardSounds();
           setPlayingSoundId(null);
@@ -655,20 +798,7 @@ export default function App() {
     });
 
     return unsub;
-  }, [
-    isAuthorized,
-    classroomExists,
-    isRemoteMode,
-    buildMainSnapshot,
-    handleSpotlightSpin,
-    handleClearSpotlight,
-    handleStartTimer,
-    handleToggleTimer,
-    handleAddTimerMinute,
-    handleResetTimer,
-    handleCloseTimer,
-    showToast,
-  ]);
+  }, [isAuthorized, classroomExists, isRemoteMode]);
 
   // Broadcast live main display state whenever it changes (plus 4s heartbeat)
   useEffect(() => {
@@ -681,6 +811,8 @@ export default function App() {
   }, [isAuthorized, classroomExists, isRemoteMode, buildMainSnapshot]);
 
   const handleOpenRemoteWindow = () => {
+    unlockAudioOnGesture();
+    setMainAudioReady(true);
     const url = getRemoteWindowUrl();
     const popup = window.open(
       url,
@@ -691,6 +823,7 @@ export default function App() {
       setRemoteFallbackUrl(url);
       return;
     }
+    registerRemoteTargetWindow(popup);
     popup.focus();
     showToast('Opened Primary Screen Remote! Drag it onto your primary monitor.');
   };
@@ -1141,8 +1274,9 @@ export default function App() {
         onToggleQueue={(s) => void handleToggleQueue(s)}
         onMoveQueueItem={(idx, dir) => void handleMoveQueueItem(idx, dir)}
         onClearQueue={() => void handleClearQueue()}
-        soundButtons={cloudSoundButtons}
+        soundButtons={allSoundButtons}
         toast={toast}
+        onToast={showToast}
       />
     );
   }
@@ -1268,7 +1402,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setProjectorMode(activeTab === 'restroom' ? 'restroom' : 'groups');
+                  setProjectorMode(
+                    activeTab === 'restroom'
+                      ? 'restroom'
+                      : activeTab === 'soundboard'
+                        ? 'soundboard'
+                        : 'groups',
+                  );
                   setProjectorOpen(true);
                 }}
                 className="px-4 py-2.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 transition-all whitespace-nowrap"
@@ -1350,6 +1490,24 @@ export default function App() {
 
           {activeTab === 'soundboard' && (
             <SoundboardTab
+              favoriteButtons={visibleFavoriteSoundButtons}
+              hiddenFavoritesCount={
+                FAVORITE_MYINSTANTS_BUTTONS.length - visibleFavoriteSoundButtons.length
+              }
+              onHideFavorite={(id) => {
+                setHiddenFavoriteSoundIds((prev) =>
+                  prev.includes(id) ? prev : [...prev, id],
+                );
+                showToast('Removed button from Soundboard');
+              }}
+              onUnhideFavorite={(id) => {
+                setHiddenFavoriteSoundIds((prev) => prev.filter((x) => x !== id));
+                showToast('Added sound button to Soundboard!');
+              }}
+              onRestoreFavorites={() => {
+                setHiddenFavoriteSoundIds([]);
+                showToast('Restored all 19 favorite sound buttons!');
+              }}
               cloudButtons={cloudSoundButtons}
               localButtons={localSoundButtons}
               onAddCloudButton={async (input) => {
@@ -1562,6 +1720,13 @@ export default function App() {
         onUsePass={(s) => void handleUsePass(s)}
         onMarkReturned={(s) => void handleMarkReturned(s)}
         onToggleQueue={(s) => void handleToggleQueue(s)}
+        soundButtons={allSoundButtons}
+        onPlaySound={(btn) => void handlePlaySoundButton(btn)}
+        onStopAllSounds={() => {
+          stopAllBoardSounds();
+          setPlayingSoundId(null);
+        }}
+        playingSoundId={playingSoundId}
       />
 
       <PassHistoryModal

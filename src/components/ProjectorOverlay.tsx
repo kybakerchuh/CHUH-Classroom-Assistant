@@ -1,23 +1,93 @@
-import React, { useState } from 'react';
-import { ExternalLink, ListOrdered, RefreshCw, X } from 'lucide-react';
-import { COLOR_DEFINITIONS } from '../constants';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink, ListOrdered, Play, RefreshCw, Volume2, VolumeX, X } from 'lucide-react';
+import { COLOR_DEFINITIONS, suggestEmojiForSoundLabel } from '../constants';
 import {
   ClassSection,
   ClassroomConfig,
   GroupItem,
   PassLightStatus,
   ProjectorMode,
+  SoundButton,
   StudentRecord,
 } from '../types';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
-import { PassTrafficLightBanner, PassTrafficLightProjectorCard } from './PassTrafficLight';
+import { PassTrafficLightProjectorCard } from './PassTrafficLight';
 
 export interface SpotlightWinnerInfo {
   id: string;
   name: string;
   groupName: string;
   groupId: string;
+}
+
+type GroupFontMode = 'auto' | 'standard' | 'compact';
+
+interface FitTier {
+  fontSize: number;
+  rowHeight: number;
+  gap: number;
+  textClass: string;
+  padClass: string;
+  gapClass: string;
+  innerGapClass: string;
+  dotClass: string;
+}
+
+const AUTO_FIT_TIERS: FitTier[] = [
+  { fontSize: 32, rowHeight: 62, gap: 8, textClass: 'text-[32px] leading-tight', padClass: 'px-3.5 py-2.5', gapClass: 'gap-2', innerGapClass: 'gap-3', dotClass: 'w-3 h-3' },
+  { fontSize: 28, rowHeight: 54, gap: 7, textClass: 'text-[28px] leading-tight', padClass: 'px-3 py-2', gapClass: 'gap-1.5', innerGapClass: 'gap-2.5', dotClass: 'w-3 h-3' },
+  { fontSize: 24, rowHeight: 46, gap: 6, textClass: 'text-[24px] leading-tight', padClass: 'px-3 py-1.5', gapClass: 'gap-1.5', innerGapClass: 'gap-2.5', dotClass: 'w-2.5 h-2.5' },
+  { fontSize: 21, rowHeight: 41, gap: 6, textClass: 'text-[21px] leading-tight', padClass: 'px-2.5 py-1.5', gapClass: 'gap-1.5', innerGapClass: 'gap-2', dotClass: 'w-2.5 h-2.5' },
+  { fontSize: 18, rowHeight: 34, gap: 5, textClass: 'text-[18px] leading-tight', padClass: 'px-2.5 py-1', gapClass: 'gap-1', innerGapClass: 'gap-2', dotClass: 'w-2 h-2' },
+  { fontSize: 16, rowHeight: 31, gap: 4, textClass: 'text-[16px] leading-tight', padClass: 'px-2.5 py-1', gapClass: 'gap-1', innerGapClass: 'gap-2', dotClass: 'w-2 h-2' },
+  { fontSize: 14, rowHeight: 28, gap: 4, textClass: 'text-[14px] leading-tight', padClass: 'px-2 py-1', gapClass: 'gap-1', innerGapClass: 'gap-1.5', dotClass: 'w-2 h-2' },
+  { fontSize: 12, rowHeight: 22, gap: 3, textClass: 'text-[12px] leading-tight', padClass: 'px-2 py-0.5', gapClass: 'gap-0.5', innerGapClass: 'gap-1.5', dotClass: 'w-1.5 h-1.5' },
+  { fontSize: 11, rowHeight: 20, gap: 2, textClass: 'text-[11px] leading-tight', padClass: 'px-1.5 py-0.5', gapClass: 'gap-0.5', innerGapClass: 'gap-1', dotClass: 'w-1.5 h-1.5' },
+];
+
+function fitsRowBudget(tier: FitTier, rows: number, availH: number): boolean {
+  if (rows <= 0) return true;
+  const total = rows * tier.rowHeight + Math.max(0, rows - 1) * tier.gap;
+  return total <= availH;
+}
+
+function computeAutoFitLayout(
+  width: number,
+  height: number,
+  maxStudents: number,
+): { tier: FitTier; twoCols: boolean } {
+  if (height <= 0 || maxStudents <= 0) {
+    const fallback =
+      maxStudents > 8
+        ? AUTO_FIT_TIERS[5]
+        : maxStudents > 5
+          ? AUTO_FIT_TIERS[3]
+          : AUTO_FIT_TIERS[0];
+    return { tier: fallback, twoCols: false };
+  }
+
+  const availH = Math.max(40, height - 10);
+  const singleMatch = AUTO_FIT_TIERS.find((t) => fitsRowBudget(t, maxStudents, availH));
+
+  if (singleMatch && (singleMatch.fontSize >= 16 || width < 250)) {
+    return { tier: singleMatch, twoCols: false };
+  }
+
+  if (width >= 250 && maxStudents >= 5) {
+    const twoColRows = Math.ceil(maxStudents / 2);
+    const twoColMatch = AUTO_FIT_TIERS.find(
+      (t) => t.fontSize <= 24 && fitsRowBudget(t, twoColRows, availH),
+    );
+    if (twoColMatch && (!singleMatch || twoColMatch.fontSize > singleMatch.fontSize)) {
+      return { tier: twoColMatch, twoCols: true };
+    }
+  }
+
+  return {
+    tier: singleMatch || AUTO_FIT_TIERS[AUTO_FIT_TIERS.length - 1],
+    twoCols: false,
+  };
 }
 
 interface ProjectorOverlayProps {
@@ -53,6 +123,10 @@ interface ProjectorOverlayProps {
   onUsePass: (student: StudentRecord) => void;
   onMarkReturned: (student: StudentRecord) => void;
   onToggleQueue: (student: StudentRecord) => void;
+  soundButtons: SoundButton[];
+  onPlaySound: (btn: SoundButton) => void;
+  onStopAllSounds: () => void;
+  playingSoundId: string | null;
 }
 
 export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
@@ -88,6 +162,10 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   onUsePass,
   onMarkReturned,
   onToggleQueue,
+  soundButtons,
+  onPlaySound,
+  onStopAllSounds,
+  playingSoundId,
 }) => {
   const [showRestroomModal, setShowRestroomModal] = useState(false);
   const [restroomSearch, setRestroomSearch] = useState('');
@@ -100,19 +178,93 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   const [dragInfo, setDragInfo] = useState<{ groupIdx: number; studentIdx: number } | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
+  const [groupFontMode, setGroupFontMode] = useState<GroupFontMode>(() => {
+    try {
+      const saved = localStorage.getItem('chuh_projector_group_font_mode');
+      return saved === 'standard' || saved === 'compact' ? saved : 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  const [listBoxSize, setListBoxSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const sampleListRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('chuh_projector_group_font_mode', groupFontMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [groupFontMode]);
+
+  const groups = activeSection?.generatedGroups ?? [];
+
+  const studentById = useMemo(() => {
+    const map = new Map<string, StudentRecord>();
+    students.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [students]);
+
+  const maxStudentsInGroup = useMemo(() => {
+    if (groups.length === 0) return 0;
+    return groups.reduce((max, g) => {
+      const len = g.studentIds.filter((sid) => studentById.has(sid)).length;
+      return Math.max(max, len);
+    }, 0);
+  }, [groups, studentById]);
+
+  const outStudents = useMemo(
+    () => students.filter((s) => s.isCurrentlyOut),
+    [students],
+  );
+  const outStudentsCount = outStudents.length;
+
+  useLayoutEffect(() => {
+    if (!isOpen || projectorMode !== 'groups' || groups.length === 0) return;
+    const el = sampleListRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const nextW = Math.floor(el.clientWidth);
+      const nextH = Math.floor(el.clientHeight);
+      setListBoxSize((prev) =>
+        prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH },
+      );
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [
+    isOpen,
+    projectorMode,
+    activeSection?.id,
+    groups.length,
+    groupFontMode,
+    showTimerBanner,
+    isSpinning,
+    spotlightWinner,
+    outStudentsCount,
+  ]);
+
+  const autoFitLayout = useMemo(
+    () => computeAutoFitLayout(listBoxSize.width, listBoxSize.height, maxStudentsInGroup),
+    [listBoxSize.width, listBoxSize.height, maxStudentsInGroup],
+  );
+
   if (!isOpen) return null;
 
-  const studentById = new Map<string, StudentRecord>();
-  students.forEach((s) => studentById.set(s.id, s));
-
-  const outStudents = students.filter((s) => s.isCurrentlyOut);
   const someoneIsOut = outStudents.length > 0;
   const queuedStudents = students
     .filter((s) => s.queuedAtMs !== null && !s.isCurrentlyOut && !s.noPass)
     .sort((a, b) => (a.queuedAtMs ?? 0) - (b.queuedAtMs ?? 0));
   const queuePositionById = new Map<string, number>();
   queuedStudents.forEach((s, idx) => queuePositionById.set(s.id, idx + 1));
-  const groups = activeSection?.generatedGroups ?? [];
 
   const handleStartTimerAndCloseModal = (seconds: number) => {
     onStartTimer(seconds);
@@ -153,14 +305,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   };
 
   const count = groups.length;
-  let gridColsClass = 'grid-cols-2';
-  if (count === 1) gridColsClass = 'grid-cols-1';
-  else if (count === 2) gridColsClass = 'grid-cols-2';
-  else if (count === 3) gridColsClass = 'grid-cols-3';
-  else if (count === 4) gridColsClass = 'grid-cols-2 sm:grid-cols-4';
-  else if (count <= 6) gridColsClass = 'grid-cols-2 sm:grid-cols-3';
-  else if (count <= 8) gridColsClass = 'grid-cols-2 sm:grid-cols-4';
-  else gridColsClass = 'grid-cols-3 lg:grid-cols-6';
+  let gridColsClass = 'grid-cols-2 grid-rows-1';
+  if (count === 1) gridColsClass = 'grid-cols-1 grid-rows-1';
+  else if (count === 2) gridColsClass = 'grid-cols-2 grid-rows-1';
+  else if (count === 3) gridColsClass = 'grid-cols-3 grid-rows-1';
+  else if (count === 4) gridColsClass = 'grid-cols-2 grid-rows-2 sm:grid-cols-4 sm:grid-rows-1';
+  else if (count <= 6) gridColsClass = 'grid-cols-2 grid-rows-3 sm:grid-cols-3 sm:grid-rows-2';
+  else if (count <= 8) gridColsClass = 'grid-cols-2 grid-rows-4 sm:grid-cols-4 sm:grid-rows-2';
+  else gridColsClass = 'grid-cols-3 auto-rows-fr lg:grid-cols-6';
 
   const timerM = Math.floor(timerRemainingSec / 60);
   const timerS = timerRemainingSec % 60;
@@ -223,6 +375,17 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               >
                 🚦 Restroom Tracker
               </button>
+              <button
+                type="button"
+                onClick={() => onChangeProjectorMode('soundboard')}
+                className={`px-3 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                  projectorMode === 'soundboard'
+                    ? 'bg-yellow-400 text-black shadow-sm'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                🔊 Soundboard
+              </button>
             </div>
           </div>
         </div>
@@ -273,6 +436,36 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <span>Reshuffle</span>
           </button>
 
+          {projectorMode === 'groups' && (
+            <div
+              role="group"
+              aria-label="Group Name Font Size"
+              className="flex items-center bg-neutral-950 border border-neutral-800 rounded-xl p-0.5"
+            >
+              {(
+                [
+                  { id: 'auto', label: 'Aa Auto Fit', title: 'Automatically size names to fit every box without scrolling' },
+                  { id: 'standard', label: 'Standard', title: 'Standard large whiteboard font size' },
+                  { id: 'compact', label: 'Compact', title: 'Smaller compact font size' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.title}
+                  onClick={() => setGroupFontMode(opt.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all whitespace-nowrap ${
+                    groupFontMode === opt.id
+                      ? 'bg-yellow-400 text-black shadow-sm'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onOpenRemote}
@@ -295,19 +488,12 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       </div>
 
       {projectorMode === 'groups' && (
-        <>
-          <PassTrafficLightBanner
-            status={config.passLightStatus}
-            onChange={onUpdatePassLight}
-          />
-
-          <LiveRestroomBanner
-            outStudents={outStudents}
-            nowMs={nowMs}
-            onMarkReturned={onMarkReturned}
-            compact
-          />
-        </>
+        <LiveRestroomBanner
+          outStudents={outStudents}
+          nowMs={nowMs}
+          onMarkReturned={onMarkReturned}
+          compact
+        />
       )}
 
       {(isSpinning || spotlightWinner) && (
@@ -571,6 +757,113 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             </section>
           </div>
         </div>
+      ) : projectorMode === 'soundboard' ? (
+        <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl sm:text-3xl" aria-hidden="true">
+                🔊
+              </span>
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black text-yellow-300">
+                  Classroom Soundboard
+                </h2>
+                <p className="text-xs sm:text-sm text-neutral-400">
+                  Tap any button to play right on the whiteboard
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onStopAllSounds}
+              className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm rounded-xl border border-rose-500/40 flex items-center gap-2 transition-colors"
+            >
+              <VolumeX className="w-4 h-4" />
+              <span>Stop All</span>
+            </button>
+          </div>
+
+          {soundButtons.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-neutral-400 font-extrabold text-xl">
+              No sound buttons enabled. Restore or add sounds in the Soundboard tab!
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 pb-2">
+                {soundButtons.map((btn) => {
+                  const color = COLOR_DEFINITIONS[btn.colorKey] || COLOR_DEFINITIONS.yellow;
+                  const isPlaying = playingSoundId === btn.id;
+                  const displayEmoji =
+                    !btn.emoji || btn.emoji === '🔊'
+                      ? suggestEmojiForSoundLabel(btn.label)
+                      : btn.emoji;
+
+                  if (btn.kind === 'myinstants') {
+                    return (
+                      <div
+                        key={btn.id}
+                        className={`relative overflow-hidden bg-neutral-950 hover:bg-neutral-900 border-2 ${color.cardBorder} rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2.5 shadow-xl transition-all cursor-pointer min-h-[195px] group/pad`}
+                      >
+                        <span className="text-4xl">{displayEmoji}</span>
+                        <span className={`text-base sm:text-lg font-black ${color.headerText} leading-tight`}>
+                          {btn.label}
+                        </span>
+                        <span
+                          className={`px-3 py-1 rounded-xl font-black text-xs inline-flex items-center gap-1.5 ${color.badgeBg} text-black`}
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Play</span>
+                        </span>
+                        <iframe
+                          title={btn.label}
+                          src={btn.source}
+                          width={94}
+                          height={89}
+                          scrolling="no"
+                          sandbox="allow-scripts allow-same-origin"
+                          className="absolute top-0 left-0 w-[94px] h-[89px] origin-top-left scale-[3.5] opacity-[0.005] cursor-pointer border-0 z-10"
+                        />
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={btn.id}
+                      type="button"
+                      onClick={() => onPlaySound(btn)}
+                      className={`bg-neutral-950 hover:bg-neutral-900 active:scale-[0.98] border-2 ${color.cardBorder} rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2.5 shadow-xl transition-all cursor-pointer min-h-[195px] ${
+                        isPlaying ? 'ring-4 ring-yellow-400' : ''
+                      }`}
+                    >
+                      <span className="text-4xl">{displayEmoji}</span>
+                      <span className={`text-base sm:text-lg font-black ${color.headerText} leading-tight`}>
+                        {btn.label}
+                      </span>
+                      <span
+                        className={`px-3 py-1 rounded-xl font-black text-xs inline-flex items-center gap-1.5 ${
+                          isPlaying ? 'bg-yellow-400 text-black' : `${color.badgeBg} text-black`
+                        }`}
+                      >
+                        {isPlaying ? (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                            <span>Playing...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>Play</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       ) : groups.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-neutral-500 font-extrabold text-xl">
           No groups generated yet. Click Reshuffle above!
@@ -586,6 +879,12 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   Boolean(entry.student),
               );
             const isGroupWinner = spotlightWinner?.groupId === group.id;
+            const isAuto = groupFontMode === 'auto';
+            const isCompact = groupFontMode === 'compact';
+            const useTwoCols = isAuto && autoFitLayout.twoCols;
+            const fitTier = autoFitLayout.tier;
+            const cardCompactHeader =
+              isCompact || (isAuto && fitTier.fontSize <= 18);
 
             return (
               <div
@@ -599,15 +898,25 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   e.preventDefault();
                   handleDropStudent(groupIdx);
                 }}
-                className={`bg-neutral-950 border-2 ${color.cardBorder} rounded-2xl p-2.5 sm:p-3 flex flex-col shadow-2xl overflow-hidden h-full min-h-0 transition-all ${
+                className={`bg-neutral-950 border-2 ${color.cardBorder} rounded-2xl ${
+                  cardCompactHeader ? 'p-2 sm:p-2.5' : 'p-2.5 sm:p-3'
+                } flex flex-col shadow-2xl overflow-hidden h-full min-h-0 transition-all ${
                   dragOverIdx === groupIdx ? 'ring-4 ring-yellow-400' : ''
                 } ${isGroupWinner ? 'spotlight-group-winner' : ''}`}
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5 shrink-0 gap-2">
+                <div
+                  className={`flex items-center justify-between border-b border-white/10 ${
+                    cardCompactHeader ? 'pb-1.5 mb-1.5' : 'pb-2 mb-2'
+                  } shrink-0 gap-2`}
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-lg sm:text-xl shrink-0">{color.dot}</span>
                     <h3
-                      className={`text-lg sm:text-xl lg:text-2xl font-black ${color.headerText} truncate uppercase tracking-wide`}
+                      className={`${
+                        cardCompactHeader
+                          ? 'text-base sm:text-lg lg:text-xl'
+                          : 'text-lg sm:text-xl lg:text-2xl'
+                      } font-black ${color.headerText} truncate uppercase tracking-wide`}
                     >
                       {group.name}
                     </h3>
@@ -619,36 +928,73 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   </span>
                 </div>
 
-                <div className="space-y-2 flex-1 min-h-0 overflow-y-auto p-1">
+                <div
+                  ref={groupIdx === 0 ? sampleListRef : undefined}
+                  className={`flex-1 min-h-0 overflow-y-auto p-1 ${
+                    useTwoCols
+                      ? `grid grid-cols-2 content-start ${fitTier.gapClass}`
+                      : isAuto
+                        ? `flex flex-col ${fitTier.gapClass}`
+                        : isCompact
+                          ? 'flex flex-col gap-1'
+                          : 'flex flex-col gap-2'
+                  }`}
+                >
                   {resolvedStudents.length === 0 ? (
-                    <div className="text-sm text-neutral-500 italic text-center py-6">
+                    <div
+                      className={`text-sm text-neutral-500 italic text-center py-6 ${
+                        useTwoCols ? 'col-span-2' : ''
+                      }`}
+                    >
                       Drag students here
                     </div>
                   ) : (
                     resolvedStudents.map(({ student, sIdx }) => {
                       const isWinner = spotlightWinner?.id === student.id;
                       const isSpinHighlight = !spotlightWinner && spotlightId === student.id;
-                      const nameSizeClass =
-                        resolvedStudents.length > 8
-                          ? 'text-base sm:text-lg leading-snug'
+
+                      const nameSizeClass = isAuto
+                        ? fitTier.textClass
+                        : isCompact
+                          ? 'text-base sm:text-lg leading-tight'
+                          : resolvedStudents.length > 8
+                            ? 'text-base sm:text-lg leading-snug'
+                            : resolvedStudents.length > 5
+                              ? 'text-xl sm:text-2xl leading-tight'
+                              : 'text-2xl sm:text-3xl lg:text-[32px] leading-tight';
+
+                      const rowPaddingClass = isAuto
+                        ? fitTier.padClass
+                        : isCompact
+                          ? 'px-2.5 py-1'
                           : resolvedStudents.length > 5
-                            ? 'text-xl sm:text-2xl leading-tight'
-                            : 'text-2xl sm:text-3xl lg:text-[32px] leading-tight';
-                      const rowPaddingClass =
-                        resolvedStudents.length > 5 ? 'px-3 py-2' : 'px-3.5 py-2.5';
+                            ? 'px-3 py-2'
+                            : 'px-3.5 py-2.5';
+
+                      const innerGapClass = isAuto
+                        ? fitTier.innerGapClass
+                        : isCompact
+                          ? 'gap-2'
+                          : 'gap-3';
+
+                      const dotClass = isAuto
+                        ? fitTier.dotClass
+                        : isCompact
+                          ? 'w-2 h-2'
+                          : 'w-3 h-3';
 
                       return (
                         <div
                           key={`${student.id}_${sIdx}`}
                           draggable
                           onDragStart={() => setDragInfo({ groupIdx, studentIdx: sIdx })}
-                          className={`${rowPaddingClass} bg-black rounded-xl border border-white/10 flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item ${
+                          className={`${rowPaddingClass} bg-black rounded-xl border border-white/10 flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing hover:border-yellow-400 transition-all group/item min-w-0 ${
                             isWinner ? 'spotlight-winner animate-tigerGlow' : ''
                           } ${isSpinHighlight ? 'ring-2 ring-yellow-300 bg-yellow-400 text-black' : ''}`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className={`flex items-center ${innerGapClass} min-w-0`}>
                             <div
-                              className={`w-3 h-3 rounded-full ${color.badgeBg} shrink-0`}
+                              className={`${dotClass} rounded-full ${color.badgeBg} shrink-0`}
                             />
                             <span
                               className={`${nameSizeClass} font-black truncate ${
@@ -662,9 +1008,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                             type="button"
                             onClick={() => handleRemoveStudent(groupIdx, sIdx)}
                             title="Remove"
-                            className="opacity-0 group-hover/item:opacity-100 text-neutral-400 hover:text-rose-400 p-0.5 rounded transition-opacity shrink-0"
+                            className="opacity-0 group-hover/item:opacity-100 text-neutral-400 hover:text-rose-400 rounded transition-opacity shrink-0"
                           >
-                            <X className="w-4 h-4" />
+                            <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       );
