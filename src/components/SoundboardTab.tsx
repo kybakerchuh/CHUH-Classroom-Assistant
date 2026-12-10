@@ -84,6 +84,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
   const [emojiManuallyChosen, setEmojiManuallyChosen] = useState(false);
   const [colorKey, setColorKey] = useState<ColorKey>('yellow');
   const [saving, setSaving] = useState(false);
+  const [iframeResetEpoch, setIframeResetEpoch] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -270,7 +271,10 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
 
           <button
             type="button"
-            onClick={onStopAll}
+            onClick={() => {
+              setIframeResetEpoch((n) => n + 1);
+              onStopAll();
+            }}
             className="px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm sm:text-base rounded-xl border border-rose-500/35 flex items-center gap-2 transition-colors whitespace-nowrap"
           >
             <VolumeX className="w-4 h-4" />
@@ -427,6 +431,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                       <span>Play</span>
                     </span>
                     <iframe
+                      key={`${btn.id}_${iframeResetEpoch}`}
                       title={btn.label}
                       src={btn.source}
                       width={94}
@@ -439,7 +444,10 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => onPlayButton(btn)}
+                    onClick={() => {
+                      setIframeResetEpoch((n) => n + 1);
+                      onPlayButton(btn);
+                    }}
                     className="flex-1 bg-black hover:bg-neutral-900/90 active:scale-[0.98] border border-white/10 rounded-xl p-4 flex flex-col items-center justify-center text-center gap-2.5 transition-all cursor-pointer min-h-[180px]"
                   >
                     <span

@@ -3,6 +3,7 @@ import { BuiltinSoundPreset } from '../types';
 const activeAudioElements = new Set<HTMLAudioElement>();
 const activeContexts = new Set<AudioContext>();
 let audioGestureUnlocked = false;
+let activePlayToken = 0;
 
 export function hasAudioGesture(): boolean {
   if (audioGestureUnlocked) return true;
@@ -87,10 +88,13 @@ function createAudioContext(): AudioContext | null {
 }
 
 export function stopAllBoardSounds(): void {
+  activePlayToken += 1;
   activeAudioElements.forEach((audio) => {
     try {
       audio.pause();
       audio.currentTime = 0;
+      audio.removeAttribute('src');
+      audio.load();
     } catch {
       // Ignore cleanup errors
     }
@@ -109,19 +113,41 @@ export function stopAllBoardSounds(): void {
   activeContexts.clear();
 }
 
-export async function playAudioSrc(src: string): Promise<void> {
+export async function playAudioSrc(src: string, onEnded?: () => void): Promise<void> {
+  stopAllBoardSounds();
+  const myToken = activePlayToken;
+
   const audio = new Audio(src);
   activeAudioElements.add(audio);
   audio.addEventListener('ended', () => {
     activeAudioElements.delete(audio);
+    if (myToken === activePlayToken) {
+      onEnded?.();
+    }
   });
   audio.addEventListener('error', () => {
     activeAudioElements.delete(audio);
   });
+
   try {
     await audio.play();
+    if (myToken !== activePlayToken) {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {
+        // Ignore cleanup errors
+      }
+      activeAudioElements.delete(audio);
+    }
   } catch (err) {
     activeAudioElements.delete(audio);
+    if (
+      myToken !== activePlayToken ||
+      (err instanceof DOMException && err.name === 'AbortError')
+    ) {
+      return;
+    }
     throw err;
   }
 }
@@ -228,6 +254,7 @@ function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer 
 }
 
 export function playBuiltinSound(preset: BuiltinSoundPreset): boolean {
+  stopAllBoardSounds();
   const ctx = createAudioContext();
   if (!ctx) return false;
   if (ctx.state === 'suspended' && !hasAudioGesture()) {

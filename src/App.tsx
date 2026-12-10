@@ -185,6 +185,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const initImportInputRef = useRef<HTMLInputElement | null>(null);
   const spinTimeoutRef = useRef<number | null>(null);
+  const playingSoundTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
@@ -734,14 +735,22 @@ export default function App() {
           h.handleCloseTimer();
           break;
         case 'CMD_PLAY_SOUND': {
+          stopAllBoardSounds();
+          if (playingSoundTimerRef.current) {
+            window.clearTimeout(playingSoundTimerRef.current);
+            playingSoundTimerRef.current = null;
+          }
+
           if (msg.buttonId) {
             setPlayingSoundId(msg.buttonId);
-            window.setTimeout(() => {
-              setPlayingSoundId((curr) => (curr === msg.buttonId ? null : curr));
-            }, 1100);
           }
 
           if (msg.visualOnly) {
+            if (msg.buttonId) {
+              playingSoundTimerRef.current = window.setTimeout(() => {
+                setPlayingSoundId((curr) => (curr === msg.buttonId ? null : curr));
+              }, 1400);
+            }
             break;
           }
 
@@ -755,22 +764,34 @@ export default function App() {
             });
           };
 
+          const clearHighlight = () => {
+            if (msg.buttonId) {
+              setPlayingSoundId((curr) => (curr === msg.buttonId ? null : curr));
+            }
+          };
+
           if (msg.kind === 'builtin') {
             const started = playBuiltinSound(msg.source as BuiltinSoundPreset);
             if (started) {
               sendAck('started');
+              if (msg.buttonId) {
+                playingSoundTimerRef.current = window.setTimeout(clearHighlight, 1400);
+              }
             } else {
+              clearHighlight();
               sendAck('failed', 'autoplay');
             }
           } else if (msg.kind === 'local_file') {
             sendAck('started');
             void getLocalSoundObjectUrl(msg.source).then((objUrl) => {
               if (!objUrl) {
+                clearHighlight();
                 sendAck('failed', 'error');
                 h.showToast(`Could not load "${msg.label}" from browser storage.`, 'error');
                 return;
               }
-              void playAudioSrc(objUrl).catch((err) => {
+              void playAudioSrc(objUrl, clearHighlight).catch((err) => {
+                clearHighlight();
                 const isAutoplay = err instanceof DOMException && err.name === 'NotAllowedError';
                 sendAck('failed', isAutoplay ? 'autoplay' : 'error');
                 if (!isAutoplay) {
@@ -780,7 +801,8 @@ export default function App() {
             });
           } else {
             sendAck('started');
-            void playAudioSrc(msg.source).catch((err) => {
+            void playAudioSrc(msg.source, clearHighlight).catch((err) => {
+              clearHighlight();
               const isAutoplay = err instanceof DOMException && err.name === 'NotAllowedError';
               sendAck('failed', isAutoplay ? 'autoplay' : 'error');
               if (!isAutoplay) {
@@ -792,6 +814,10 @@ export default function App() {
         }
         case 'CMD_STOP_SOUNDS':
           stopAllBoardSounds();
+          if (playingSoundTimerRef.current) {
+            window.clearTimeout(playingSoundTimerRef.current);
+            playingSoundTimerRef.current = null;
+          }
           setPlayingSoundId(null);
           break;
       }
@@ -963,20 +989,28 @@ export default function App() {
   };
 
   const handlePlaySoundButton = async (btn: SoundButton) => {
+    stopAllBoardSounds();
+    if (playingSoundTimerRef.current) {
+      window.clearTimeout(playingSoundTimerRef.current);
+      playingSoundTimerRef.current = null;
+    }
+
     setPlayingSoundId(btn.id);
-    window.setTimeout(() => {
+    const clearHighlight = () => {
       setPlayingSoundId((curr) => (curr === btn.id ? null : curr));
-    }, 1100);
+    };
 
     if (btn.kind === 'builtin') {
       playBuiltinSound(btn.source as BuiltinSoundPreset);
+      playingSoundTimerRef.current = window.setTimeout(clearHighlight, 1400);
       return;
     }
 
     if (btn.kind === 'audio_url') {
       try {
-        await playAudioSrc(btn.source);
+        await playAudioSrc(btn.source, clearHighlight);
       } catch {
+        clearHighlight();
         showToast(`Could not play "${btn.label}" — check link or browser audio.`, 'error');
       }
       return;
@@ -985,12 +1019,14 @@ export default function App() {
     if (btn.kind === 'local_file') {
       const objUrl = await getLocalSoundObjectUrl(btn.source);
       if (!objUrl) {
+        clearHighlight();
         showToast(`Could not load "${btn.label}" from browser storage.`, 'error');
         return;
       }
       try {
-        await playAudioSrc(objUrl);
+        await playAudioSrc(objUrl, clearHighlight);
       } catch {
+        clearHighlight();
         showToast(`Could not play "${btn.label}".`, 'error');
       }
     }

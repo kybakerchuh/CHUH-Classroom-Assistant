@@ -100,6 +100,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   const [customMin, setCustomMin] = useState(5);
   const [customSec, setCustomSec] = useState(0);
   const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
+  const playingSoundTimerRef = useRef<number | null>(null);
 
   const pendingSoundRequestsRef = useRef<
     Map<
@@ -134,6 +135,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
         if (msg.reason === 'autoplay') {
           entry.playLocal();
         } else {
+          setPlayingSoundId(null);
           onToastRef.current(`Could not play "${entry.label}" audio link.`, 'error');
         }
       }
@@ -146,6 +148,9 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
         window.clearTimeout(entry.cleanupTimerId);
       });
       pendingMap.clear();
+      if (playingSoundTimerRef.current) {
+        window.clearTimeout(playingSoundTimerRef.current);
+      }
     };
   }, []);
 
@@ -155,24 +160,35 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   const projectorMode = mainState?.projectorMode ?? 'groups';
 
   const playSoundLocally = (btn: SoundButton) => {
+    const clearHighlight = () => {
+      setPlayingSoundId((curr) => (curr === btn.id ? null : curr));
+    };
+
     if (btn.kind === 'builtin') {
       playBuiltinSound(btn.source as BuiltinSoundPreset);
+      if (playingSoundTimerRef.current) {
+        window.clearTimeout(playingSoundTimerRef.current);
+      }
+      playingSoundTimerRef.current = window.setTimeout(clearHighlight, 1400);
       return;
     }
     if (btn.kind === 'local_file') {
       void getLocalSoundObjectUrl(btn.source).then((objUrl) => {
         if (!objUrl) {
+          clearHighlight();
           onToast(`Could not load "${btn.label}" from browser storage.`, 'error');
           return;
         }
-        void playAudioSrc(objUrl).catch(() => {
+        void playAudioSrc(objUrl, clearHighlight).catch(() => {
+          clearHighlight();
           onToast(`Could not play "${btn.label}".`, 'error');
         });
       });
       return;
     }
     if (btn.kind === 'audio_url') {
-      void playAudioSrc(btn.source).catch(() => {
+      void playAudioSrc(btn.source, clearHighlight).catch(() => {
+        clearHighlight();
         onToast(`Could not play "${btn.label}" audio link.`, 'error');
       });
     }
@@ -182,10 +198,18 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
     if (btn.kind === 'myinstants') return;
 
     unlockAudioOnGesture();
+    stopAllBoardSounds();
+    if (playingSoundTimerRef.current) {
+      window.clearTimeout(playingSoundTimerRef.current);
+      playingSoundTimerRef.current = null;
+    }
+    pendingSoundRequestsRef.current.forEach((entry) => {
+      if (entry.fallbackTimerId !== null) window.clearTimeout(entry.fallbackTimerId);
+      window.clearTimeout(entry.cleanupTimerId);
+    });
+    pendingSoundRequestsRef.current.clear();
+
     setPlayingSoundId(btn.id);
-    window.setTimeout(() => {
-      setPlayingSoundId((curr) => (curr === btn.id ? null : curr));
-    }, 1100);
 
     const canTryMainDisplay = isMainConnected && Boolean(mainState?.audioReady);
     if (!canTryMainDisplay) {
@@ -202,6 +226,10 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
       }
       return;
     }
+
+    playingSoundTimerRef.current = window.setTimeout(() => {
+      setPlayingSoundId((curr) => (curr === btn.id ? null : curr));
+    }, 1800);
 
     const requestId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const fallbackTimerId = window.setTimeout(() => {
@@ -235,6 +263,10 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
 
   const handleStopSounds = () => {
     stopAllBoardSounds();
+    if (playingSoundTimerRef.current) {
+      window.clearTimeout(playingSoundTimerRef.current);
+      playingSoundTimerRef.current = null;
+    }
     setPlayingSoundId(null);
     pendingSoundRequestsRef.current.forEach((entry) => {
       if (entry.fallbackTimerId !== null) window.clearTimeout(entry.fallbackTimerId);
