@@ -352,21 +352,22 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   return (
     <div className="fixed inset-0 bg-black text-white z-50 overflow-hidden flex flex-col p-3 sm:p-5 select-none h-screen w-screen">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between border-b border-yellow-400/35 pb-2.5 mb-2 gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <img
-            src="./assets/aistudio/images_8270e23a.jpg"
-            alt="Heights Tigers logo"
-            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover bg-white ring-2 ring-yellow-400 shadow-md shrink-0"
-          />
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold text-yellow-400 hidden xl:inline whitespace-nowrap">
+      <div className="flex flex-col gap-2 border-b border-yellow-400/35 pb-2.5 mb-2 shrink-0 w-full">
+        {/* Top Bar: Identity, Section, Mode Tabs, Exit */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 w-full">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <img
+              src="./assets/aistudio/images_8270e23a.jpg"
+              alt="Heights Tigers logo"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover bg-white ring-2 ring-yellow-400 shadow-md shrink-0"
+            />
+            <span className="text-sm sm:text-base font-extrabold text-yellow-400 hidden xl:inline whitespace-nowrap">
               Heights High Whiteboard
             </span>
             <select
               value={activeSection?.id || ''}
               onChange={(e) => onSwitchSection(e.target.value)}
-              className="bg-neutral-950 border border-yellow-400/50 text-yellow-300 font-black text-sm sm:text-[15px] px-3.5 py-1.5 rounded-xl cursor-pointer focus:ring-2 focus:ring-yellow-400 focus:outline-none"
+              className="bg-neutral-950 border border-yellow-400/50 text-yellow-300 font-black text-sm sm:text-base px-3.5 py-2 rounded-xl cursor-pointer focus:ring-2 focus:ring-yellow-400 focus:outline-none"
             >
               {sections.map((sec) => (
                 <option key={sec.id} value={sec.id}>
@@ -374,62 +375,72 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 </option>
               ))}
             </select>
-
-            <div className="flex items-center bg-neutral-950 border border-neutral-800 rounded-xl p-1">
-              <button
-                type="button"
-                onClick={() => onChangeProjectorMode('groups')}
-                className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all whitespace-nowrap ${
-                  projectorMode === 'groups'
-                    ? 'bg-yellow-400 text-black shadow-sm'
-                    : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                🎨 Color Groups
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeProjectorMode('restroom')}
-                className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all whitespace-nowrap ${
-                  projectorMode === 'restroom'
-                    ? 'bg-yellow-400 text-black shadow-sm'
-                    : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                🚦 Restroom Tracker
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeProjectorMode('checklist')}
-                className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all whitespace-nowrap ${
-                  projectorMode === 'checklist'
-                    ? 'bg-yellow-400 text-black shadow-sm'
-                    : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                ✅ Checklist
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeProjectorMode('soundboard')}
-                className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all whitespace-nowrap ${
-                  projectorMode === 'soundboard'
-                    ? 'bg-yellow-400 text-black shadow-sm'
-                    : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                🔊 Soundboard
-              </button>
-            </div>
           </div>
+
+          <div className="flex items-center bg-neutral-950 border border-neutral-800 rounded-xl p-1 flex-1 min-w-0 gap-1">
+            <button
+              type="button"
+              onClick={() => onChangeProjectorMode('groups')}
+              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+                projectorMode === 'groups'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
+              }`}
+            >
+              🎨 Color Groups
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeProjectorMode('restroom')}
+              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+                projectorMode === 'restroom'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
+              }`}
+            >
+              🚦 Restroom Tracker
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeProjectorMode('checklist')}
+              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+                projectorMode === 'checklist'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
+              }`}
+            >
+              ✅ Checklist
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeProjectorMode('soundboard')}
+              className={`flex-1 px-3 py-1.5 rounded-lg text-sm sm:text-base font-black transition-all whitespace-nowrap text-center ${
+                projectorMode === 'soundboard'
+                  ? 'bg-yellow-400 text-black shadow-sm'
+                  : 'text-neutral-200 hover:text-white hover:bg-neutral-900'
+              }`}
+            >
+              🔊 Soundboard
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            title="Exit Presentation Mode"
+            className="p-2 sm:px-3 sm:py-2 text-neutral-300 hover:text-white bg-neutral-900 hover:bg-neutral-800 rounded-xl border border-neutral-700 transition-colors shrink-0 flex items-center justify-center"
+          >
+            <X className="w-5 h-5 sm:w-6 sm:h-6" />
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Second Bar: Full-Width Quick Action Controls */}
+        <div className="flex flex-wrap items-stretch gap-2 w-full">
           <button
             type="button"
             onClick={onSpotlightSpin}
             disabled={isSpinning}
-            className="px-3.5 py-2 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="flex-1 min-w-[140px] px-3 py-2 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span>🐅 Spotlight Student</span>
           </button>
@@ -437,7 +448,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => setShowRestroomModal(true)}
-            className="px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="flex-1 min-w-[140px] px-3 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-sm sm:text-base rounded-xl border border-yellow-400/40 flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
           >
             <span>🚻 Restroom Pass</span>
           </button>
@@ -445,7 +456,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => setShowGroupingModal(true)}
-            className="px-3.5 py-2 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="flex-1 min-w-[140px] px-3 py-2 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span>🎨 Group Students</span>
           </button>
@@ -453,7 +464,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           <button
             type="button"
             onClick={() => setShowTimerModal(true)}
-            className="px-3.5 py-2 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-xs sm:text-sm rounded-xl shadow-lg flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="flex-1 min-w-[100px] px-3 py-2 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 text-black font-extrabold text-sm sm:text-base rounded-xl shadow-lg flex items-center justify-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span>⏱️ Timer</span>
           </button>
@@ -464,9 +475,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               onClearSpotlight();
               onGenerateGroups();
             }}
-            className="px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="flex-1 min-w-[115px] px-3 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-sm sm:text-base rounded-xl border border-yellow-400/40 flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
           >
-            <RefreshCw className="w-4 h-4 text-yellow-400" />
+            <RefreshCw className="w-4 h-4 text-yellow-400 shrink-0" />
             <span>Reshuffle</span>
           </button>
 
@@ -474,7 +485,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <div
               role="group"
               aria-label="Group Name Font Size"
-              className="flex items-center bg-neutral-950 border border-neutral-800 rounded-xl p-1"
+              className="flex items-center bg-neutral-950 border border-neutral-800 rounded-xl p-1 shrink-0"
             >
               {(
                 [
@@ -488,10 +499,10 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   type="button"
                   title={opt.title}
                   onClick={() => setGroupFontMode(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-black transition-all whitespace-nowrap ${
+                  className={`px-3 py-1 rounded-lg text-sm font-black transition-all whitespace-nowrap ${
                     groupFontMode === opt.id
                       ? 'bg-yellow-400 text-black shadow-sm'
-                      : 'text-neutral-300 hover:text-white'
+                      : 'text-neutral-200 hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -504,19 +515,10 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             type="button"
             onClick={onOpenRemote}
             title="Open Pop-Out Remote for Primary Screen"
-            className="px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-emerald-300 font-extrabold text-xs sm:text-sm rounded-xl border border-emerald-500/40 flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="flex-1 min-w-[145px] px-3 py-2 bg-neutral-900 hover:bg-neutral-800 text-emerald-300 font-extrabold text-sm sm:text-base rounded-xl border border-emerald-500/40 flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
           >
-            <ExternalLink className="w-4 h-4" />
+            <ExternalLink className="w-4 h-4 shrink-0" />
             <span>Pop-Out Remote</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            title="Exit Presentation Mode"
-            className="p-2 text-neutral-400 hover:text-white bg-neutral-900 hover:bg-neutral-800 rounded-xl border border-neutral-700 transition-colors"
-          >
-            <X className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
         </div>
       </div>
