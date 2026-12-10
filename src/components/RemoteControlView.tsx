@@ -712,7 +712,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
 
         {/* Quick Soundboard */}
         {soundButtons.length > 0 && (
-          <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
+          <section className="isolate bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Volume2 className="w-4 h-4 text-yellow-400" />
@@ -791,7 +791,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
         )}
 
         {/* Class Checklist Remote */}
-        <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
+        <section className="isolate bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3 shadow-xl">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <CheckSquare className="w-4 h-4 text-yellow-400" />

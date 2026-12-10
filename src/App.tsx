@@ -197,6 +197,12 @@ export default function App() {
   const initImportInputRef = useRef<HTMLInputElement | null>(null);
   const spinTimeoutRef = useRef<number | null>(null);
   const playingSoundTimerRef = useRef<number | null>(null);
+  const mainInstanceIdRef = useRef<string>(
+    `main_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+  );
+  const lastRemoteUserSectionAtRef = useRef<number>(0);
+  const lastObservedMainSectionRef = useRef<string | null>(null);
+  const lockedMainInstanceRef = useRef<{ id: string; lastSeenAtMs: number } | null>(null);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
@@ -529,9 +535,11 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (outStudents.length === 0 && queuedStudents.length === 0 && !isRemoteMode) return;
+    const hasActivePassTimers = outStudents.length > 0 || queuedStudents.length > 0;
+    if (!hasActivePassTimers && !isRemoteMode) return;
     setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const intervalMs = hasActivePassTimers ? 1000 : 4000;
+    const id = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(id);
   }, [outStudents.length, queuedStudents.length, isRemoteMode]);
 
@@ -657,6 +665,7 @@ export default function App() {
   // Build MainDisplayState snapshot helper
   const buildMainSnapshot = useCallback(
     (): MainDisplayState => ({
+      mainInstanceId: mainInstanceIdRef.current,
       activeSectionId: effectiveSectionId,
       projectorOpen,
       projectorMode,
@@ -718,11 +727,40 @@ export default function App() {
     if (isRemoteMode) {
       postRemoteMessage({ type: 'REMOTE_PING' });
       const unsub = subscribeRemoteMessages((msg) => {
-        if (msg.type === 'MAIN_STATE') {
-          setMainDisplayState(msg.payload);
-          if (msg.payload.activeSectionId) {
-            setActiveSectionId(msg.payload.activeSectionId);
-          }
+        if (msg.type !== 'MAIN_STATE') return;
+
+        const now = Date.now();
+        const incomingInstanceId = msg.payload.mainInstanceId || 'default_main';
+        const locked = lockedMainInstanceRef.current;
+
+        // Ignore competing heartbeats from other stale background tabs unless the active main tab stopped responding
+        if (
+          locked &&
+          locked.id !== incomingInstanceId &&
+          now - locked.lastSeenAtMs < 10000
+        ) {
+          return;
+        }
+        lockedMainInstanceRef.current = { id: incomingInstanceId, lastSeenAtMs: now };
+
+        setMainDisplayState(msg.payload);
+
+        const incomingSectionId = msg.payload.activeSectionId;
+        if (!incomingSectionId) return;
+
+        const prevMainSection = lastObservedMainSectionRef.current;
+        const userRecentlyChangedInRemote = now - lastRemoteUserSectionAtRef.current < 3000;
+        const isInitialSync = prevMainSection === null;
+        const mainActuallyChangedSection =
+          prevMainSection !== null && prevMainSection !== incomingSectionId;
+
+        lastObservedMainSectionRef.current = incomingSectionId;
+
+        if (!userRecentlyChangedInRemote && (isInitialSync || mainActuallyChangedSection)) {
+          setActiveSectionId((curr) => (curr === incomingSectionId ? curr : incomingSectionId));
+        } else if (userRecentlyChangedInRemote && mainActuallyChangedSection) {
+          // Clear guard once Main acknowledges the matching section change
+          lastRemoteUserSectionAtRef.current = 0;
         }
       });
       const pingId = window.setInterval(() => {
@@ -1422,6 +1460,10 @@ export default function App() {
         sections={sections}
         activeSection={activeSection}
         onSelectSection={(id) => {
+          lastRemoteUserSectionAtRef.current = Date.now();
+          if (lastObservedMainSectionRef.current === null) {
+            lastObservedMainSectionRef.current = id;
+          }
           setActiveSectionId(id);
           const nextSec = sections.find((s) => s.id === id);
           if (nextSec) showToast(`Switched class to "${nextSec.name}"`);

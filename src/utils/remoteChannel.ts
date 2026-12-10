@@ -18,6 +18,7 @@ export interface MainSpotlightSnapshot {
 }
 
 export interface MainDisplayState {
+  mainInstanceId?: string;
   activeSectionId: string;
   projectorOpen: boolean;
   projectorMode: ProjectorMode;
