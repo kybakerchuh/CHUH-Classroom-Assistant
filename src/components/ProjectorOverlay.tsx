@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
+  Copy,
   ExternalLink,
   ListOrdered,
   OctagonAlert,
@@ -27,7 +28,7 @@ import {
   StudentRecord,
 } from '../types';
 import { subscribeStopAllSounds } from '../utils/audio';
-import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
+import { detectCourseGroup, parseAndCleanChecklistInput } from '../utils/checklistFormat';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
 import { PassTrafficLightProjectorCard } from './PassTrafficLight';
@@ -225,6 +226,12 @@ interface ProjectorOverlayProps {
   onToggleChecklistItem: (item: ChecklistItem) => void;
   onAddChecklistItems: (texts: string[]) => void;
   onUncheckAllChecklist: () => void;
+  onLoadSectionChecklist: (sectionId: string) => Promise<ChecklistItem[]>;
+  onCopyChecklistFromSection: (
+    sourceSectionId: string,
+    options: { replaceExisting: boolean; resetCompleted: boolean },
+    preloadedItems?: ChecklistItem[],
+  ) => Promise<void>;
 }
 
 export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
@@ -268,10 +275,22 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   onToggleChecklistItem,
   onAddChecklistItems,
   onUncheckAllChecklist,
+  onLoadSectionChecklist,
+  onCopyChecklistFromSection,
 }) => {
   const [showRestroomModal, setShowRestroomModal] = useState(false);
   const [restroomSearch, setRestroomSearch] = useState('');
   const [quickChecklistInput, setQuickChecklistInput] = useState('');
+
+  const [showCopyChecklistModal, setShowCopyChecklistModal] = useState(false);
+  const [copySourceSectionId, setCopySourceSectionId] = useState('');
+  const [copyPreviewBySection, setCopyPreviewBySection] = useState<
+    Record<string, ChecklistItem[]>
+  >({});
+  const [copyPreviewLoading, setCopyPreviewLoading] = useState(false);
+  const [copyReplaceExisting, setCopyReplaceExisting] = useState(true);
+  const [copyResetCompleted, setCopyResetCompleted] = useState(true);
+  const [isCopyingChecklist, setIsCopyingChecklist] = useState(false);
 
   const [showGroupingModal, setShowGroupingModal] = useState(false);
   const [showTimerModal, setShowTimerModal] = useState(false);
@@ -287,6 +306,66 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       setIframeResetEpoch((n) => n + 1);
     });
   }, []);
+
+  const otherSections = useMemo(
+    () => sections.filter((s) => s.id !== activeSection?.id),
+    [sections, activeSection?.id],
+  );
+
+  useEffect(() => {
+    if (!showCopyChecklistModal || !copySourceSectionId) return;
+    if (copyPreviewBySection[copySourceSectionId]) return;
+
+    let cancelled = false;
+    setCopyPreviewLoading(true);
+    void onLoadSectionChecklist(copySourceSectionId)
+      .then((loaded) => {
+        if (cancelled) return;
+        setCopyPreviewBySection((prev) => ({ ...prev, [copySourceSectionId]: loaded }));
+      })
+      .finally(() => {
+        if (!cancelled) setCopyPreviewLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showCopyChecklistModal, copySourceSectionId, copyPreviewBySection, onLoadSectionChecklist]);
+
+  const handleOpenCopyChecklistModal = () => {
+    if (otherSections.length === 0) return;
+    const activeGroup = activeSection ? detectCourseGroup(activeSection.name) : 'other';
+    const preferred =
+      activeGroup !== 'other'
+        ? otherSections.find((s) => detectCourseGroup(s.name) === activeGroup)
+        : undefined;
+    setCopySourceSectionId((preferred || otherSections[0]).id);
+    setCopyPreviewBySection({});
+    setCopyReplaceExisting(true);
+    setCopyResetCompleted(true);
+    setShowCopyChecklistModal(true);
+  };
+
+  const handleConfirmCopyChecklist = async () => {
+    if (!copySourceSectionId || isCopyingChecklist) return;
+    const previewItems = copyPreviewBySection[copySourceSectionId];
+    if (previewItems && previewItems.length === 0) return;
+
+    setIsCopyingChecklist(true);
+    try {
+      await onCopyChecklistFromSection(
+        copySourceSectionId,
+        {
+          replaceExisting: copyReplaceExisting,
+          resetCompleted: copyResetCompleted,
+        },
+        previewItems,
+      );
+      setShowCopyChecklistModal(false);
+    } finally {
+      setIsCopyingChecklist(false);
+    }
+  };
 
   const [groupFontMode, setGroupFontMode] = useState<GroupFontMode>(() => {
     try {
@@ -1016,23 +1095,34 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 onAddChecklistItems(parsed);
                 setQuickChecklistInput('');
               }}
-              className="flex items-center gap-2.5 shrink-0"
+              className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0"
             >
               <input
                 type="text"
                 value={quickChecklistInput}
                 onChange={(e) => setQuickChecklistInput(e.target.value)}
                 placeholder="Quick add or paste bullet items for this class..."
-                className="flex-1 bg-neutral-950 border border-neutral-800 focus:border-yellow-400 rounded-2xl px-4 py-2.5 sm:py-3 text-base sm:text-lg font-bold text-white placeholder-neutral-500 focus:outline-none"
+                className="flex-1 min-w-0 bg-neutral-950 border border-neutral-800 focus:border-yellow-400 rounded-2xl px-4 py-2.5 sm:py-3 text-base sm:text-lg font-bold text-white placeholder-neutral-500 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={parseAndCleanChecklistInput(quickChecklistInput).length === 0}
-                className="px-5 py-2.5 sm:py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-black font-black text-sm sm:text-base rounded-2xl flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="px-5 py-2.5 sm:py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-black font-black text-sm sm:text-base rounded-2xl flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 stroke-[2.75]" />
                 <span>Add</span>
               </button>
+              {otherSections.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleOpenCopyChecklistModal}
+                  title="Copy checklist from another class period"
+                  className="px-4 py-2.5 sm:py-3 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-black text-sm sm:text-base rounded-2xl border border-yellow-400/40 flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  <Copy className="w-4 h-4 shrink-0" />
+                  <span>Copy Checklist</span>
+                </button>
+              )}
             </form>
 
             {checklistItems.length === 0 ? (
@@ -1892,6 +1982,148 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             >
               Start Custom Timer
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Copy Checklist From Another Period Modal */}
+      {showCopyChecklistModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-6 max-w-xl w-full space-y-4 shadow-2xl animate-popIn relative">
+            <button
+              type="button"
+              onClick={() => setShowCopyChecklistModal(false)}
+              className="absolute top-4 right-4 text-neutral-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-6 h-6" />
+            </button>
+
+            <div className="space-y-1 pr-8">
+              <h3 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                <Copy className="w-5 h-5 text-yellow-400 shrink-0" />
+                <span>Copy Checklist from Another Period</span>
+              </h3>
+              <p className="text-xs sm:text-sm text-neutral-400">
+                Choose a class period to copy its checklist into{' '}
+                <strong className="text-yellow-300">{activeSection?.name}</strong>.
+              </p>
+            </div>
+
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {otherSections.map((sec) => {
+                const selected = copySourceSectionId === sec.id;
+                const course = detectCourseGroup(sec.name);
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => setCopySourceSectionId(sec.id)}
+                    className={`w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl border-2 cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-yellow-400/15 border-yellow-400 text-white'
+                        : 'bg-black border-neutral-800 text-neutral-300 hover:border-neutral-600'
+                    }`}
+                  >
+                    <span className="font-black text-sm sm:text-base truncate">{sec.name}</span>
+                    {course !== 'other' && (
+                      <span className="px-2.5 py-0.5 rounded-lg bg-neutral-900 border border-neutral-700 text-xs font-black text-yellow-300 shrink-0">
+                        {course === 'algebraplus' ? 'Algebra +' : 'Algebra 1'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Preview of Selected Period's Checklist */}
+            <div className="bg-black border border-neutral-800 rounded-2xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-black text-yellow-300">
+                  Preview:{' '}
+                  {otherSections.find((s) => s.id === copySourceSectionId)?.name || 'Selected Period'}
+                </span>
+                {copyPreviewBySection[copySourceSectionId] && (
+                  <span className="font-mono tabular-nums font-bold text-neutral-400">
+                    {copyPreviewBySection[copySourceSectionId].length}{' '}
+                    {copyPreviewBySection[copySourceSectionId].length === 1 ? 'item' : 'items'}
+                  </span>
+                )}
+              </div>
+
+              {copyPreviewLoading && !copyPreviewBySection[copySourceSectionId] ? (
+                <p className="text-xs sm:text-sm text-neutral-400 py-3 text-center font-bold">
+                  Loading checklist items...
+                </p>
+              ) : (copyPreviewBySection[copySourceSectionId]?.length ?? 0) === 0 ? (
+                <p className="text-xs sm:text-sm text-neutral-500 py-3 text-center font-bold">
+                  No checklist items saved in this period yet.
+                </p>
+              ) : (
+                <ul className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                  {copyPreviewBySection[copySourceSectionId].map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-start gap-2 text-xs sm:text-sm font-bold text-neutral-100"
+                    >
+                      <span className="text-yellow-400 shrink-0" aria-hidden="true">
+                        •
+                      </span>
+                      <span className="break-words">{item.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="bg-black border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 text-xs sm:text-sm">
+              <label className="flex items-center gap-2.5 cursor-pointer text-neutral-200 font-bold">
+                <input
+                  type="checkbox"
+                  checked={copyReplaceExisting}
+                  onChange={(e) => setCopyReplaceExisting(e.target.checked)}
+                  className="w-4 h-4 accent-yellow-400 rounded cursor-pointer"
+                />
+                <span>Replace current checklist in {activeSection?.name || 'this period'}</span>
+              </label>
+              <label className="flex items-center gap-2.5 cursor-pointer text-neutral-200 font-bold">
+                <input
+                  type="checkbox"
+                  checked={copyResetCompleted}
+                  onChange={(e) => setCopyResetCompleted(e.target.checked)}
+                  className="w-4 h-4 accent-yellow-400 rounded cursor-pointer"
+                />
+                <span>Start all copied items unchecked</span>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCopyChecklistModal(false)}
+                className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 font-bold text-sm rounded-xl border border-neutral-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  !copySourceSectionId ||
+                  isCopyingChecklist ||
+                  copyPreviewLoading ||
+                  (copyPreviewBySection[copySourceSectionId]?.length ?? 0) === 0
+                }
+                onClick={() => void handleConfirmCopyChecklist()}
+                className="px-5 py-2.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 disabled:opacity-45 text-black font-black text-sm rounded-xl shadow-lg cursor-pointer"
+              >
+                {isCopyingChecklist
+                  ? 'Copying...'
+                  : `Copy ${copyPreviewBySection[copySourceSectionId]?.length ?? 0} ${
+                      (copyPreviewBySection[copySourceSectionId]?.length ?? 0) === 1
+                        ? 'Item'
+                        : 'Items'
+                    }`}
+              </button>
+            </div>
           </div>
         </div>
       )}

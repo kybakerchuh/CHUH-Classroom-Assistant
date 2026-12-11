@@ -55,6 +55,7 @@ import {
   deleteSectionWithChildren,
   deleteSoundButton,
   deleteStudentFromSection,
+  getSectionChecklistItems,
   importLegacyBackupIntoFirestore,
   markStudentReturned,
   refundStudentPass,
@@ -1330,6 +1331,28 @@ export default function App() {
     );
   };
 
+  const handleCopyChecklistFromSection = async (
+    sourceSectionId: string,
+    options: { replaceExisting: boolean; resetCompleted: boolean },
+    preloadedItems?: ChecklistItem[],
+  ) => {
+    if (!activeSection || !sourceSectionId || sourceSectionId === activeSection.id) return;
+    const sourceItems =
+      preloadedItems && preloadedItems.length > 0
+        ? preloadedItems
+        : await getSectionChecklistItems(sourceSectionId);
+    if (sourceItems.length === 0) {
+      showToast('Selected period has no checklist items to copy');
+      return;
+    }
+    await copyChecklistToSections([activeSection.id], sourceItems, options, teacherEmail);
+    const sourceName =
+      sections.find((s) => s.id === sourceSectionId)?.name || 'selected period';
+    showToast(
+      `Copied ${sourceItems.length} ${sourceItems.length === 1 ? 'item' : 'items'} from ${sourceName}!`,
+    );
+  };
+
   const handleExportFullYearCSV = async () => {
     try {
       let csv =
@@ -2019,6 +2042,8 @@ export default function App() {
         onToggleChecklistItem={(item) => void handleToggleChecklistItem(item)}
         onAddChecklistItems={(texts) => void handleAddChecklistItems(texts)}
         onUncheckAllChecklist={() => void handleUncheckAllChecklist()}
+        onLoadSectionChecklist={getSectionChecklistItems}
+        onCopyChecklistFromSection={handleCopyChecklistFromSection}
       />
 
       <PassHistoryModal

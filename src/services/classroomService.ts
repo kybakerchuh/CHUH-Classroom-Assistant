@@ -1044,6 +1044,27 @@ export async function deleteChecklistItems(
   }
 }
 
+export async function getSectionChecklistItems(sectionId: string): Promise<ChecklistItem[]> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}/checklistItems`;
+  try {
+    const snap = await getDocs(query(checklistItemsColRef(sectionId), limit(150)));
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: String(data.id || d.id),
+          text: String(data.text || ''),
+          completed: Boolean(data.completed),
+          order: Number(data.order ?? 0),
+          updatedByEmail: String(data.updatedByEmail || ''),
+        };
+      })
+      .sort((a, b) => a.order - b.order);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function copyChecklistToSections(
   targetSectionIds: string[],
   items: ChecklistItem[],
