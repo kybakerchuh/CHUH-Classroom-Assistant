@@ -1,8 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   CheckSquare,
+  Clock,
   ExternalLink,
   ListOrdered,
+  OctagonAlert,
   Play,
   Plus,
   RefreshCw,
@@ -12,7 +15,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { COLOR_DEFINITIONS, suggestEmojiForSoundLabel } from '../constants';
+import { COLOR_DEFINITIONS, PASS_LIGHT_META, suggestEmojiForSoundLabel } from '../constants';
 import {
   ChecklistItem,
   ClassSection,
@@ -104,6 +107,82 @@ function computeAutoFitLayout(
     twoCols: false,
   };
 }
+
+interface ChecklistFitTier {
+  textClass: string;
+  padClass: string;
+  itemGapClass: string;
+  listGapClass: string;
+  iconClass: string;
+  dotClass: string;
+}
+
+const CHECKLIST_FIT_TIERS: ChecklistFitTier[] = [
+  {
+    textClass: 'text-xl sm:text-2xl xl:text-[30px] leading-snug',
+    padClass: 'px-5 sm:px-6 py-3.5 sm:py-4',
+    itemGapClass: 'gap-3.5 sm:gap-4',
+    listGapClass: 'space-y-3',
+    iconClass: 'w-8 h-8 sm:w-9 sm:h-9',
+    dotClass: 'w-3 h-3',
+  },
+  {
+    textClass: 'text-lg sm:text-xl xl:text-[26px] leading-snug',
+    padClass: 'px-4 sm:px-5 py-3 sm:py-3.5',
+    itemGapClass: 'gap-3 sm:gap-3.5',
+    listGapClass: 'space-y-2.5',
+    iconClass: 'w-7 h-7 sm:w-8 sm:h-8',
+    dotClass: 'w-2.5 h-2.5',
+  },
+  {
+    textClass: 'text-base sm:text-lg xl:text-[22px] leading-snug',
+    padClass: 'px-4 sm:px-5 py-2.5 sm:py-3',
+    itemGapClass: 'gap-3',
+    listGapClass: 'space-y-2',
+    iconClass: 'w-6 h-6 sm:w-7 sm:h-7',
+    dotClass: 'w-2.5 h-2.5',
+  },
+  {
+    textClass: 'text-sm sm:text-base xl:text-[19px] leading-snug',
+    padClass: 'px-3.5 sm:px-4 py-2 sm:py-2.5',
+    itemGapClass: 'gap-2.5 sm:gap-3',
+    listGapClass: 'space-y-2',
+    iconClass: 'w-5 h-5 sm:w-6 sm:h-6',
+    dotClass: 'w-2 h-2',
+  },
+  {
+    textClass: 'text-sm sm:text-[15px] xl:text-[17px] leading-snug',
+    padClass: 'px-3.5 py-2',
+    itemGapClass: 'gap-2.5',
+    listGapClass: 'space-y-1.5',
+    iconClass: 'w-5 h-5',
+    dotClass: 'w-2 h-2',
+  },
+  {
+    textClass: 'text-xs sm:text-sm xl:text-[15px] leading-snug',
+    padClass: 'px-3 py-1.5',
+    itemGapClass: 'gap-2',
+    listGapClass: 'space-y-1.5',
+    iconClass: 'w-4 h-4 sm:w-5 sm:h-5',
+    dotClass: 'w-1.5 h-1.5',
+  },
+  {
+    textClass: 'text-xs sm:text-[13px] xl:text-[14px] leading-tight',
+    padClass: 'px-3 py-1.5',
+    itemGapClass: 'gap-2',
+    listGapClass: 'space-y-1',
+    iconClass: 'w-4 h-4',
+    dotClass: 'w-1.5 h-1.5',
+  },
+  {
+    textClass: 'text-[11px] sm:text-xs leading-tight',
+    padClass: 'px-2.5 py-1',
+    itemGapClass: 'gap-1.5',
+    listGapClass: 'space-y-1',
+    iconClass: 'w-3.5 h-3.5',
+    dotClass: 'w-1.5 h-1.5',
+  },
+];
 
 interface ProjectorOverlayProps {
   isOpen: boolean;
@@ -298,6 +377,85 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
     () => computeAutoFitLayout(listBoxSize.width, listBoxSize.height, maxStudentsInGroup),
     [listBoxSize.width, listBoxSize.height, maxStudentsInGroup],
   );
+
+  const checklistScrollRef = useRef<HTMLDivElement | null>(null);
+  const [checklistBoxSize, setChecklistBoxSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const [checklistTierIdx, setChecklistTierIdx] = useState(0);
+
+  const checklistSignature = useMemo(
+    () => checklistItems.map((item) => `${item.id}:${item.text}`).join('|'),
+    [checklistItems],
+  );
+
+  useLayoutEffect(() => {
+    if (!isOpen || projectorMode !== 'checklist' || checklistItems.length === 0) return;
+    const el = checklistScrollRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const nextW = Math.floor(el.offsetWidth);
+      const nextH = Math.floor(el.clientHeight);
+      setChecklistBoxSize((prev) =>
+        prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH },
+      );
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [
+    isOpen,
+    projectorMode,
+    activeSection?.id,
+    checklistItems.length,
+    showTimerBanner,
+    isSpinning,
+    spotlightWinner,
+  ]);
+
+  useLayoutEffect(() => {
+    setChecklistTierIdx(0);
+  }, [
+    isOpen,
+    projectorMode,
+    activeSection?.id,
+    checklistSignature,
+    checklistBoxSize.width,
+    checklistBoxSize.height,
+    showTimerBanner,
+    isSpinning,
+    spotlightWinner,
+  ]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || projectorMode !== 'checklist' || checklistItems.length === 0) return;
+    const el = checklistScrollRef.current;
+    if (!el || el.clientHeight <= 0) return;
+    if (
+      el.scrollHeight > el.clientHeight + 2 &&
+      checklistTierIdx < CHECKLIST_FIT_TIERS.length - 1
+    ) {
+      setChecklistTierIdx((idx) => Math.min(idx + 1, CHECKLIST_FIT_TIERS.length - 1));
+    }
+  }, [
+    isOpen,
+    projectorMode,
+    checklistItems.length,
+    checklistSignature,
+    checklistBoxSize.width,
+    checklistBoxSize.height,
+    showTimerBanner,
+    isSpinning,
+    spotlightWinner,
+    checklistTierIdx,
+  ]);
+
+  const checklistTier = CHECKLIST_FIT_TIERS[checklistTierIdx] ?? CHECKLIST_FIT_TIERS[0];
 
   if (!isOpen) return null;
 
@@ -543,7 +701,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         </div>
       </div>
 
-      {(projectorMode === 'groups' || projectorMode === 'checklist') && (
+      {projectorMode === 'groups' && (
         <LiveRestroomBanner
           outStudents={outStudents}
           nowMs={nowMs}
@@ -814,90 +972,91 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           </div>
         </div>
       ) : projectorMode === 'checklist' ? (
-        <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-5 py-4 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
-            <div className="hidden md:block" aria-hidden="true" />
-            <div className="flex items-center justify-center gap-3.5 min-w-0 text-center">
-              <span className="text-3xl sm:text-4xl shrink-0" aria-hidden="true">
-                ✅
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-yellow-300 truncate leading-tight">
-                  Class Checklist — {activeSection?.name || 'Class'}
-                </h2>
-                <p className="text-sm sm:text-base text-neutral-300 font-medium mt-0.5">
-                  Tap any task to check it off as we finish it together
-                </p>
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch overflow-y-auto lg:overflow-hidden">
+          {/* Left: Class Checklist */}
+          <div className="lg:col-span-7 xl:col-span-8 min-h-0 flex flex-col gap-3 sm:gap-3.5">
+            <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
+              <div className="hidden sm:block" aria-hidden="true" />
+              <div className="flex items-center justify-center gap-3 min-w-0 text-center">
+                <span className="text-2xl sm:text-3xl shrink-0" aria-hidden="true">
+                  ✅
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-xl sm:text-2xl xl:text-3xl font-black text-yellow-300 truncate leading-tight">
+                    Class Checklist — {activeSection?.name || 'Class'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-neutral-300 font-medium mt-0.5">
+                    Tap any task to check it off as we finish it together
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+                <span className="px-3.5 py-1.5 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-sm sm:text-base text-yellow-300 whitespace-nowrap">
+                  {checklistItems.filter((item) => item.completed).length}/{checklistItems.length} Done
+                </span>
+                {checklistItems.some((item) => item.completed) && (
+                  <button
+                    type="button"
+                    onClick={onUncheckAllChecklist}
+                    className="px-3.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-xs sm:text-sm rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-4 h-4 text-yellow-400" />
+                    <span>Uncheck All</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center md:justify-end gap-2.5">
-              <span className="px-4 py-2 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-base sm:text-lg text-yellow-300">
-                {checklistItems.filter((item) => item.completed).length}/{checklistItems.length} Done
-              </span>
-              {checklistItems.some((item) => item.completed) && (
-                <button
-                  type="button"
-                  onClick={onUncheckAllChecklist}
-                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-sm sm:text-base rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors"
-                >
-                  <RotateCcw className="w-4 h-4 text-yellow-400" />
-                  <span>Uncheck All</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const parsed = parseAndCleanChecklistInput(quickChecklistInput);
-              if (parsed.length === 0) return;
-              onAddChecklistItems(parsed);
-              setQuickChecklistInput('');
-            }}
-            className="flex items-center gap-2.5 shrink-0"
-          >
-            <input
-              type="text"
-              value={quickChecklistInput}
-              onChange={(e) => setQuickChecklistInput(e.target.value)}
-              placeholder="Quick add or paste bullet items for this class..."
-              className="flex-1 bg-neutral-950 border border-neutral-800 focus:border-yellow-400 rounded-2xl px-4 py-3 text-base sm:text-lg font-bold text-white placeholder-neutral-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={parseAndCleanChecklistInput(quickChecklistInput).length === 0}
-              className="px-5 py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-black font-black text-sm sm:text-base rounded-2xl flex items-center gap-1.5 shrink-0"
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsed = parseAndCleanChecklistInput(quickChecklistInput);
+                if (parsed.length === 0) return;
+                onAddChecklistItems(parsed);
+                setQuickChecklistInput('');
+              }}
+              className="flex items-center gap-2.5 shrink-0"
             >
-              <Plus className="w-4 h-4 stroke-[2.75]" />
-              <span>Add</span>
-            </button>
-          </form>
+              <input
+                type="text"
+                value={quickChecklistInput}
+                onChange={(e) => setQuickChecklistInput(e.target.value)}
+                placeholder="Quick add or paste bullet items for this class..."
+                className="flex-1 bg-neutral-950 border border-neutral-800 focus:border-yellow-400 rounded-2xl px-4 py-2.5 sm:py-3 text-base sm:text-lg font-bold text-white placeholder-neutral-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={parseAndCleanChecklistInput(quickChecklistInput).length === 0}
+                className="px-5 py-2.5 sm:py-3 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-black font-black text-sm sm:text-base rounded-2xl flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.75]" />
+                <span>Add</span>
+              </button>
+            </form>
 
-          {checklistItems.length === 0 ? (
-            <div className="flex-1 bg-neutral-950 border border-neutral-800 rounded-3xl flex items-center justify-center p-8 text-center">
-              <div className="space-y-2">
-                <p className="text-2xl sm:text-3xl font-black text-neutral-300">
-                  No checklist items yet for {activeSection?.name || 'this period'}
-                </p>
-                <p className="text-base sm:text-lg text-neutral-500">
-                  Add an item above or in the Checklist tab to display today&apos;s plan here.
-                </p>
+            {checklistItems.length === 0 ? (
+              <div className="flex-1 bg-neutral-950 border border-neutral-800 rounded-3xl flex items-center justify-center p-8 text-center">
+                <div className="space-y-2">
+                  <p className="text-2xl sm:text-3xl font-black text-neutral-300">
+                    No checklist items yet for {activeSection?.name || 'this period'}
+                  </p>
+                  <p className="text-base sm:text-lg text-neutral-500">
+                    Add an item above or in the Checklist tab to display today&apos;s plan here.
+                  </p>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
-              {checklistItems.map((item) => {
-                const isLargeList = checklistItems.length > 7;
-                return (
+            ) : (
+              <div
+                ref={checklistScrollRef}
+                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1 ${checklistTier.listGapClass}`}
+              >
+                {checklistItems.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onToggleChecklistItem(item)}
-                    className={`w-full text-left rounded-2xl border-2 transition-all flex items-center gap-4 sm:gap-5 ${
-                      isLargeList ? 'px-5 py-3.5' : 'px-6 py-4.5 sm:py-5'
-                    } ${
+                    className={`w-full text-left rounded-2xl border-2 transition-colors flex items-center cursor-pointer ${checklistTier.itemGapClass} ${checklistTier.padClass} ${
                       item.completed
                         ? 'bg-emerald-950/20 border-emerald-500/45'
                         : 'bg-neutral-950 hover:bg-neutral-900 border-yellow-400/50 hover:border-yellow-400'
@@ -909,31 +1068,206 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       }`}
                     >
                       {item.completed ? (
-                        <CheckSquare className={isLargeList ? 'w-8 h-8' : 'w-10 h-10'} />
+                        <CheckSquare className={checklistTier.iconClass} />
                       ) : (
-                        <Square className={isLargeList ? 'w-8 h-8' : 'w-10 h-10'} />
+                        <Square className={checklistTier.iconClass} />
                       )}
                     </span>
                     <span
                       aria-hidden="true"
-                      className={`rounded-full shrink-0 ${
-                        isLargeList ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'
-                      } ${item.completed ? 'bg-emerald-400' : 'bg-yellow-400'}`}
+                      className={`rounded-full shrink-0 ${checklistTier.dotClass} ${
+                        item.completed ? 'bg-emerald-400' : 'bg-yellow-400'
+                      }`}
                     />
                     <span
-                      className={`font-black leading-tight break-words ${
-                        isLargeList
-                          ? 'text-xl sm:text-2xl lg:text-3xl'
-                          : 'text-2xl sm:text-3xl lg:text-4xl'
-                      } ${item.completed ? 'line-through text-neutral-500' : 'text-white'}`}
+                      className={`min-w-0 flex-1 font-black break-words ${checklistTier.textClass} ${
+                        item.completed ? 'line-through text-neutral-500' : 'text-white'
+                      }`}
                     >
                       {item.text}
                     </span>
                   </button>
-                );
-              })}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Currently Out + Restroom Line Underneath */}
+          <div className="lg:col-span-5 xl:col-span-4 min-h-0 flex flex-col gap-3 sm:gap-4">
+            {/* Currently Out */}
+            <section
+              className={`rounded-3xl border-2 p-4 sm:p-5 shadow-2xl shrink-0 ${
+                outStudents.length > 0
+                  ? 'bg-neutral-950 border-yellow-400'
+                  : 'bg-neutral-950 border-neutral-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-neutral-800 pb-2.5 mb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-xl sm:text-2xl shrink-0" aria-hidden="true">
+                    🚻
+                  </span>
+                  <h2 className="text-lg sm:text-xl xl:text-2xl font-black text-yellow-300 truncate">
+                    Currently Out
+                  </h2>
+                </div>
+                <span
+                  title={PASS_LIGHT_META[config.passLightStatus].description}
+                  className={`px-3.5 py-1 rounded-xl font-black text-sm sm:text-base inline-flex items-center gap-1.5 shrink-0 shadow-sm ${
+                    config.passLightStatus === 'green'
+                      ? 'bg-emerald-400 text-black'
+                      : config.passLightStatus === 'yellow'
+                        ? 'bg-yellow-400 text-black'
+                        : 'bg-rose-500 text-white'
+                  }`}
+                >
+                  {config.passLightStatus === 'green' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : config.passLightStatus === 'yellow' ? (
+                    <Clock className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <OctagonAlert className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{PASS_LIGHT_META[config.passLightStatus].label}</span>
+                </span>
+              </div>
+
+              {outStudents.length === 0 ? (
+                <div className="bg-black border border-emerald-500/35 rounded-2xl px-4 py-4 text-center">
+                  <p className="text-lg sm:text-xl font-black text-emerald-300">
+                    No one is currently out
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[220px] overflow-y-auto pr-1">
+                  {outStudents.map((s) => {
+                    const elapsedMs = s.outAtMs ? Math.max(0, nowMs - s.outAtMs) : 0;
+                    const isOverFiveMin = elapsedMs >= 5 * 60 * 1000;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`bg-black border-2 rounded-2xl px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 ${
+                          isOverFiveMin ? 'border-rose-500' : 'border-yellow-400/70'
+                        }`}
+                      >
+                        <span className="text-xl sm:text-2xl xl:text-3xl font-black text-white truncate min-w-0">
+                          {s.name}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0 ml-auto">
+                          <span
+                            className={`px-3 py-1 rounded-xl font-mono tabular-nums font-black text-xl sm:text-2xl ${
+                              isOverFiveMin
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-yellow-400/15 text-yellow-300'
+                            }`}
+                          >
+                            {formatElapsedDuration(elapsedMs)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onMarkReturned(s)}
+                            className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs sm:text-sm rounded-xl shadow-md transition-all whitespace-nowrap cursor-pointer"
+                          >
+                            Returned
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Restroom Line Underneath */}
+            <section className="flex-1 min-h-0 bg-neutral-950 border-2 border-yellow-400/40 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col">
+              <div className="flex items-center justify-between gap-2 border-b border-neutral-800 pb-2.5 mb-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-yellow-400 text-black flex items-center justify-center shrink-0">
+                    <ListOrdered className="w-5 h-5 stroke-[2.5]" />
+                  </div>
+                  <h2 className="text-lg sm:text-xl xl:text-2xl font-black text-yellow-300 truncate">
+                    Restroom Line
+                  </h2>
+                </div>
+                <span className="px-3 py-1 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-sm sm:text-base text-neutral-200 shrink-0">
+                  {queuedStudents.length} Waiting
+                </span>
+              </div>
+
+              {queuedStudents.length === 0 ? (
+                <div className="flex-1 bg-black border border-neutral-800 rounded-2xl px-4 py-6 flex items-center justify-center text-center">
+                  <p className="text-base sm:text-lg font-bold text-neutral-400">
+                    No students waiting in line
+                  </p>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
+                  {queuedStudents.map((s, idx) => {
+                    const isNext = idx === 0;
+                    const waitMs = s.queuedAtMs ? Math.max(0, nowMs - s.queuedAtMs) : 0;
+                    const qStats = getQuarterPassStats(s, config.activeQuarter);
+                    return (
+                      <div
+                        key={s.id}
+                        className={`bg-black border-2 rounded-2xl px-3.5 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 ${
+                          isNext
+                            ? 'border-yellow-400 shadow-lg shadow-yellow-400/15'
+                            : 'border-neutral-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`px-2.5 py-1 rounded-xl font-mono tabular-nums font-black text-xs sm:text-sm shrink-0 ${
+                              isNext
+                                ? 'bg-yellow-400 text-black'
+                                : 'bg-neutral-900 text-neutral-300 border border-neutral-700'
+                            }`}
+                          >
+                            {isNext ? '#1 NEXT' : `#${idx + 1}`}
+                          </span>
+                          <span
+                            className={`font-black truncate ${
+                              isNext
+                                ? 'text-xl sm:text-2xl text-white'
+                                : 'text-lg sm:text-xl text-neutral-100'
+                            }`}
+                          >
+                            {s.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                          <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-neutral-400 mr-0.5">
+                            {formatElapsedDuration(waitMs)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={qStats.remaining === 0}
+                            onClick={() => onUsePass(s)}
+                            className={`px-3 py-1.5 font-black text-xs sm:text-sm rounded-xl transition-all whitespace-nowrap ${
+                              qStats.remaining === 0
+                                ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
+                                : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md cursor-pointer'
+                            }`}
+                          >
+                            {qStats.remaining === 0 ? '0 Left' : 'Send Out'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onToggleQueue(s)}
+                            title="Remove from line"
+                            className="p-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-xl border border-neutral-800 transition-colors cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       ) : projectorMode === 'soundboard' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
