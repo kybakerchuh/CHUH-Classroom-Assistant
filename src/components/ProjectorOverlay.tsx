@@ -4,6 +4,7 @@ import {
   CheckSquare,
   Clock,
   Copy,
+  Edit3,
   ExternalLink,
   ListOrdered,
   OctagonAlert,
@@ -11,7 +12,9 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   Square,
+  Target,
   Volume2,
   VolumeX,
   X,
@@ -114,9 +117,10 @@ interface ChecklistFitTier {
   textClass: string;
   padClass: string;
   itemGapClass: string;
-  listGapClass: string;
+  listLayoutClass: string;
   iconClass: string;
   dotClass: string;
+  cols: 1 | 2 | 3;
 }
 
 const CHECKLIST_FIT_TIERS: ChecklistFitTier[] = [
@@ -124,65 +128,190 @@ const CHECKLIST_FIT_TIERS: ChecklistFitTier[] = [
     textClass: 'text-xl sm:text-2xl xl:text-[30px] leading-snug',
     padClass: 'px-5 sm:px-6 py-3.5 sm:py-4',
     itemGapClass: 'gap-3.5 sm:gap-4',
-    listGapClass: 'space-y-3',
+    listLayoutClass: 'flex flex-col gap-3',
     iconClass: 'w-8 h-8 sm:w-9 sm:h-9',
     dotClass: 'w-3 h-3',
+    cols: 1,
   },
   {
     textClass: 'text-lg sm:text-xl xl:text-[26px] leading-snug',
     padClass: 'px-4 sm:px-5 py-3 sm:py-3.5',
     itemGapClass: 'gap-3 sm:gap-3.5',
-    listGapClass: 'space-y-2.5',
+    listLayoutClass: 'flex flex-col gap-2.5',
     iconClass: 'w-7 h-7 sm:w-8 sm:h-8',
     dotClass: 'w-2.5 h-2.5',
+    cols: 1,
   },
   {
     textClass: 'text-base sm:text-lg xl:text-[22px] leading-snug',
     padClass: 'px-4 sm:px-5 py-2.5 sm:py-3',
     itemGapClass: 'gap-3',
-    listGapClass: 'space-y-2',
+    listLayoutClass: 'flex flex-col gap-2',
     iconClass: 'w-6 h-6 sm:w-7 sm:h-7',
     dotClass: 'w-2.5 h-2.5',
+    cols: 1,
   },
   {
     textClass: 'text-sm sm:text-base xl:text-[19px] leading-snug',
     padClass: 'px-3.5 sm:px-4 py-2 sm:py-2.5',
     itemGapClass: 'gap-2.5 sm:gap-3',
-    listGapClass: 'space-y-2',
+    listLayoutClass: 'flex flex-col gap-2',
     iconClass: 'w-5 h-5 sm:w-6 sm:h-6',
     dotClass: 'w-2 h-2',
+    cols: 1,
   },
   {
     textClass: 'text-sm sm:text-[15px] xl:text-[17px] leading-snug',
     padClass: 'px-3.5 py-2',
     itemGapClass: 'gap-2.5',
-    listGapClass: 'space-y-1.5',
+    listLayoutClass: 'flex flex-col gap-1.5',
     iconClass: 'w-5 h-5',
     dotClass: 'w-2 h-2',
+    cols: 1,
   },
   {
     textClass: 'text-xs sm:text-sm xl:text-[15px] leading-snug',
     padClass: 'px-3 py-1.5',
     itemGapClass: 'gap-2',
-    listGapClass: 'space-y-1.5',
+    listLayoutClass: 'flex flex-col gap-1.5',
     iconClass: 'w-4 h-4 sm:w-5 sm:h-5',
     dotClass: 'w-1.5 h-1.5',
+    cols: 1,
   },
   {
     textClass: 'text-xs sm:text-[13px] xl:text-[14px] leading-tight',
     padClass: 'px-3 py-1.5',
     itemGapClass: 'gap-2',
-    listGapClass: 'space-y-1',
+    listLayoutClass: 'flex flex-col gap-1',
     iconClass: 'w-4 h-4',
     dotClass: 'w-1.5 h-1.5',
+    cols: 1,
   },
   {
-    textClass: 'text-[11px] sm:text-xs leading-tight',
+    textClass: 'text-[12px] sm:text-[13px] leading-tight',
     padClass: 'px-2.5 py-1',
     itemGapClass: 'gap-1.5',
-    listGapClass: 'space-y-1',
+    listLayoutClass: 'flex flex-col gap-1',
+    iconClass: 'w-4 h-4',
+    dotClass: 'w-1.5 h-1.5',
+    cols: 1,
+  },
+  {
+    textClass: 'text-[12px] leading-tight',
+    padClass: 'px-2.5 py-1',
+    itemGapClass: 'gap-1.5',
+    listLayoutClass: 'flex flex-col gap-1',
     iconClass: 'w-3.5 h-3.5',
     dotClass: 'w-1.5 h-1.5',
+    cols: 1,
+  },
+  {
+    textClass: 'text-xs sm:text-sm xl:text-[15px] leading-tight',
+    padClass: 'px-3 py-1.5',
+    itemGapClass: 'gap-2',
+    listLayoutClass: 'grid grid-cols-2 gap-2 items-stretch',
+    iconClass: 'w-4 h-4 sm:w-5 sm:h-5',
+    dotClass: 'w-1.5 h-1.5',
+    cols: 2,
+  },
+  {
+    textClass: 'text-[12px] sm:text-[13px] leading-tight',
+    padClass: 'px-2.5 py-1.5',
+    itemGapClass: 'gap-1.5',
+    listLayoutClass: 'grid grid-cols-2 gap-1.5 items-stretch',
+    iconClass: 'w-4 h-4',
+    dotClass: 'w-1.5 h-1.5',
+    cols: 2,
+  },
+  {
+    textClass: 'text-[11px] sm:text-[12px] leading-tight',
+    padClass: 'px-2.5 py-1',
+    itemGapClass: 'gap-1.5',
+    listLayoutClass: 'grid grid-cols-2 gap-1.5 items-stretch',
+    iconClass: 'w-3.5 h-3.5',
+    dotClass: 'w-1.5 h-1.5',
+    cols: 2,
+  },
+  {
+    textClass: 'text-[11px] leading-tight',
+    padClass: 'px-2.5 py-0.5',
+    itemGapClass: 'gap-1.5',
+    listLayoutClass: 'flex flex-col gap-1',
+    iconClass: 'w-3.5 h-3.5',
+    dotClass: 'w-1.5 h-1.5',
+    cols: 1,
+  },
+  {
+    textClass: 'text-[10px] sm:text-[11px] leading-tight',
+    padClass: 'px-2 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'grid grid-cols-2 gap-1 items-stretch',
+    iconClass: 'w-3 h-3',
+    dotClass: 'w-1 h-1',
+    cols: 2,
+  },
+  {
+    textClass: 'text-[10px] leading-tight',
+    padClass: 'px-2 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'flex flex-col gap-0.5',
+    iconClass: 'w-3 h-3',
+    dotClass: 'w-1 h-1',
+    cols: 1,
+  },
+  {
+    textClass: 'text-[10px] sm:text-[11px] leading-tight',
+    padClass: 'px-2 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'grid grid-cols-3 gap-1 items-stretch',
+    iconClass: 'w-3 h-3',
+    dotClass: 'w-1 h-1',
+    cols: 3,
+  },
+  {
+    textClass: 'text-[9px] sm:text-[10px] leading-tight',
+    padClass: 'px-1.5 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'grid grid-cols-3 gap-1 items-stretch',
+    iconClass: 'w-2.5 h-2.5',
+    dotClass: 'w-1 h-1',
+    cols: 3,
+  },
+  {
+    textClass: 'text-[9px] leading-tight',
+    padClass: 'px-1.5 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'grid grid-cols-2 gap-1 items-stretch',
+    iconClass: 'w-2.5 h-2.5',
+    dotClass: 'w-1 h-1',
+    cols: 2,
+  },
+  {
+    textClass: 'text-[9px] leading-tight',
+    padClass: 'px-1.5 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'flex flex-col gap-0.5',
+    iconClass: 'w-2.5 h-2.5',
+    dotClass: 'w-1 h-1',
+    cols: 1,
+  },
+  {
+    textClass: 'text-[8px] leading-none',
+    padClass: 'px-1.5 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'grid grid-cols-3 gap-0.5 items-stretch',
+    iconClass: 'w-2.5 h-2.5',
+    dotClass: 'w-1 h-1',
+    cols: 3,
+  },
+  {
+    textClass: 'text-[8px] leading-none',
+    padClass: 'px-1.5 py-0.5',
+    itemGapClass: 'gap-1',
+    listLayoutClass: 'flex flex-col gap-0.5',
+    iconClass: 'w-2.5 h-2.5',
+    dotClass: 'w-1 h-1',
+    cols: 1,
   },
 ];
 
@@ -227,12 +356,13 @@ interface ProjectorOverlayProps {
   onToggleChecklistItem: (item: ChecklistItem) => void;
   onAddChecklistItems: (texts: string[]) => void;
   onUncheckAllChecklist: () => void;
+  onSaveICanStatement: (nextStatement: string) => Promise<void> | void;
   onLoadSectionChecklist: (sectionId: string) => Promise<ChecklistItem[]>;
   onCopyChecklistBetweenSections: (
     sourceSectionId: string,
     targetSectionIds: string[],
     items: ChecklistItem[],
-    options: { replaceExisting: boolean; resetCompleted: boolean },
+    options: { replaceExisting: boolean; resetCompleted: boolean; copyICan?: boolean },
   ) => Promise<void>;
 }
 
@@ -277,12 +407,16 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   onToggleChecklistItem,
   onAddChecklistItems,
   onUncheckAllChecklist,
+  onSaveICanStatement,
   onLoadSectionChecklist,
   onCopyChecklistBetweenSections,
 }) => {
   const [showRestroomModal, setShowRestroomModal] = useState(false);
   const [restroomSearch, setRestroomSearch] = useState('');
   const [quickChecklistInput, setQuickChecklistInput] = useState('');
+  const [editingProjectorICan, setEditingProjectorICan] = useState(false);
+  const [projectorICanDraft, setProjectorICanDraft] = useState('');
+  const [isSavingProjectorICan, setIsSavingProjectorICan] = useState(false);
 
   const [showCopyChecklistModal, setShowCopyChecklistModal] = useState(false);
 
@@ -300,6 +434,11 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
       setIframeResetEpoch((n) => n + 1);
     });
   }, []);
+
+  useEffect(() => {
+    setEditingProjectorICan(false);
+    setProjectorICanDraft((activeSection?.iCanStatement || '').trim());
+  }, [activeSection?.id]);
 
   const [groupFontMode, setGroupFontMode] = useState<GroupFontMode>(() => {
     try {
@@ -396,12 +535,17 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
     width: 0,
     height: 0,
   });
-  const [checklistTierIdx, setChecklistTierIdx] = useState(0);
+  const [checklistFitState, setChecklistFitState] = useState<{ key: string; tierIdx: number }>({
+    key: '',
+    tierIdx: 0,
+  });
 
   const checklistSignature = useMemo(
     () => checklistItems.map((item) => `${item.id}:${item.text}`).join('|'),
     [checklistItems],
   );
+
+  const savedICan = (activeSection?.iCanStatement || '').trim();
 
   useLayoutEffect(() => {
     if (!isOpen || projectorMode !== 'checklist' || checklistItems.length === 0) return;
@@ -409,7 +553,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
     if (!el) return;
 
     const measure = () => {
-      const nextW = Math.floor(el.offsetWidth);
+      const nextW = Math.floor(el.clientWidth);
       const nextH = Math.floor(el.clientHeight);
       setChecklistBoxSize((prev) =>
         prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH },
@@ -425,50 +569,105 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
     isOpen,
     projectorMode,
     activeSection?.id,
+    savedICan,
+    editingProjectorICan,
     checklistItems.length,
     showTimerBanner,
     isSpinning,
     spotlightWinner,
   ]);
 
-  useLayoutEffect(() => {
-    setChecklistTierIdx(0);
-  }, [
-    isOpen,
-    projectorMode,
-    activeSection?.id,
-    checklistSignature,
-    checklistBoxSize.width,
-    checklistBoxSize.height,
-    showTimerBanner,
-    isSpinning,
-    spotlightWinner,
-  ]);
+  const canUseTwoColChecklist = checklistBoxSize.width >= 500 && checklistItems.length >= 6;
+  const canUseThreeColChecklist = checklistBoxSize.width >= 660 && checklistItems.length >= 12;
+  const activeChecklistTiers = useMemo(
+    () =>
+      CHECKLIST_FIT_TIERS.filter((tier) => {
+        if (tier.cols === 2) return canUseTwoColChecklist;
+        if (tier.cols === 3) return canUseThreeColChecklist;
+        return true;
+      }),
+    [canUseTwoColChecklist, canUseThreeColChecklist],
+  );
+
+  const checklistFitKey = `${activeSection?.id || ''}|${checklistSignature}|${savedICan}|${editingProjectorICan ? 1 : 0}|${checklistBoxSize.width}x${checklistBoxSize.height}|${activeChecklistTiers.length}|${showTimerBanner ? 1 : 0}|${isSpinning ? 1 : 0}|${spotlightWinner?.id || ''}`;
+
+  const effectiveChecklistTierIdx =
+    checklistFitState.key === checklistFitKey
+      ? Math.min(checklistFitState.tierIdx, activeChecklistTiers.length - 1)
+      : 0;
 
   useLayoutEffect(() => {
     if (!isOpen || projectorMode !== 'checklist' || checklistItems.length === 0) return;
     const el = checklistScrollRef.current;
     if (!el || el.clientHeight <= 0) return;
-    if (
-      el.scrollHeight > el.clientHeight + 2 &&
-      checklistTierIdx < CHECKLIST_FIT_TIERS.length - 1
-    ) {
-      setChecklistTierIdx((idx) => Math.min(idx + 1, CHECKLIST_FIT_TIERS.length - 1));
+
+    const overflows = el.scrollHeight > el.clientHeight + 1;
+    const maxIdx = activeChecklistTiers.length - 1;
+
+    if (checklistFitState.key !== checklistFitKey) {
+      const nextIdx = overflows && maxIdx > 0 ? 1 : 0;
+      setChecklistFitState({ key: checklistFitKey, tierIdx: nextIdx });
+      return;
+    }
+
+    if (overflows && effectiveChecklistTierIdx < maxIdx) {
+      setChecklistFitState({
+        key: checklistFitKey,
+        tierIdx: effectiveChecklistTierIdx + 1,
+      });
     }
   }, [
     isOpen,
     projectorMode,
     checklistItems.length,
-    checklistSignature,
-    checklistBoxSize.width,
-    checklistBoxSize.height,
-    showTimerBanner,
-    isSpinning,
-    spotlightWinner,
-    checklistTierIdx,
+    checklistFitKey,
+    checklistFitState.key,
+    effectiveChecklistTierIdx,
+    activeChecklistTiers.length,
   ]);
 
-  const checklistTier = CHECKLIST_FIT_TIERS[checklistTierIdx] ?? CHECKLIST_FIT_TIERS[0];
+  const checklistTier =
+    activeChecklistTiers[effectiveChecklistTierIdx] ??
+    activeChecklistTiers[activeChecklistTiers.length - 1] ??
+    CHECKLIST_FIT_TIERS[0];
+  const iCanLines = useMemo(
+    () =>
+      savedICan
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    [savedICan],
+  );
+  const iCanBannerPadClass =
+    iCanLines.length >= 4 || savedICan.length > 260
+      ? 'px-4 py-2'
+      : iCanLines.length >= 2 || savedICan.length > 130 || checklistItems.length >= 8
+        ? 'px-4 sm:px-5 py-2'
+        : 'px-4 sm:px-5 py-2.5 sm:py-3';
+  const iCanSingleTextClass =
+    savedICan.length > 220
+      ? 'text-xs sm:text-sm xl:text-base'
+      : savedICan.length > 120 || checklistItems.length >= 8
+        ? 'text-sm sm:text-base xl:text-lg'
+        : 'text-base sm:text-lg xl:text-xl';
+  const iCanMultiTextClass =
+    iCanLines.length >= 4 || savedICan.length > 240
+      ? 'text-xs sm:text-sm xl:text-base'
+      : iCanLines.length >= 3 || savedICan.length > 140 || checklistItems.length >= 8
+        ? 'text-xs sm:text-sm xl:text-[17px]'
+        : 'text-sm sm:text-base xl:text-lg';
+
+  const handleSaveProjectorICan = async (nextValue = projectorICanDraft) => {
+    if (isSavingProjectorICan) return;
+    const cleaned = nextValue.trim().slice(0, 600);
+    setIsSavingProjectorICan(true);
+    try {
+      await onSaveICanStatement(cleaned);
+      setEditingProjectorICan(false);
+    } finally {
+      setIsSavingProjectorICan(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -985,41 +1184,177 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           </div>
         </div>
       ) : projectorMode === 'checklist' ? (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch overflow-y-auto lg:overflow-hidden">
-          {/* Left: Class Checklist */}
-          <div className="lg:col-span-7 xl:col-span-8 min-h-0 flex flex-col gap-3 sm:gap-3.5">
-            <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-4 sm:px-5 py-3.5 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 shrink-0">
-              <div className="hidden sm:block" aria-hidden="true" />
-              <div className="flex items-center justify-center gap-3 min-w-0 text-center">
-                <span className="text-2xl sm:text-3xl shrink-0" aria-hidden="true">
-                  ✅
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-xl sm:text-2xl xl:text-3xl font-black text-yellow-300 truncate leading-tight">
-                    Class Checklist — {activeSection?.name || 'Class'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-neutral-300 font-medium mt-0.5">
-                    Tap any task to check it off as we finish it together
-                  </p>
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          {(editingProjectorICan || iCanLines.length > 0) && (
+            <div className={`bg-neutral-950 border border-yellow-400/35 rounded-2xl shrink-0 ${iCanBannerPadClass}`}>
+              {editingProjectorICan ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-yellow-300 flex items-center gap-1.5">
+                      <Target className="w-4 h-4 text-yellow-400 shrink-0" />
+                      <span>&ldquo;I Can&rdquo; Statement(s)</span>
+                    </span>
+                    <span className="text-[11px] font-bold text-neutral-400">
+                      Press Ctrl/Cmd + Enter to save
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    maxLength={600}
+                    autoFocus
+                    value={projectorICanDraft}
+                    onChange={(e) => setProjectorICanDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleSaveProjectorICan();
+                      } else if (e.key === 'Escape') {
+                        setEditingProjectorICan(false);
+                      }
+                    }}
+                    placeholder={
+                      'Write today\'s "I Can" statement(s)...\nExample: I can write equations of lines and exponential equations.'
+                    }
+                    className="w-full bg-black border border-neutral-700 focus:border-yellow-400 rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-bold text-white placeholder-neutral-500 focus:outline-none resize-y"
+                  />
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {savedICan && (
+                      <button
+                        type="button"
+                        disabled={isSavingProjectorICan}
+                        onClick={() => {
+                          setProjectorICanDraft('');
+                          void handleSaveProjectorICan('');
+                        }}
+                        className="mr-auto px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-bold text-xs sm:text-sm rounded-xl border border-rose-500/35 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingProjectorICan(false)}
+                      className="px-3.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 font-bold text-xs sm:text-sm rounded-xl border border-neutral-700 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingProjectorICan}
+                      onClick={() => void handleSaveProjectorICan()}
+                      className="px-4 py-1.5 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-45 text-black font-black text-xs sm:text-sm rounded-xl flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{isSavingProjectorICan ? 'Saving...' : 'Save'}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
-                <span className="px-3.5 py-1.5 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-sm sm:text-base text-yellow-300 whitespace-nowrap">
-                  {checklistItems.filter((item) => item.completed).length}/{checklistItems.length} Done
-                </span>
-                {checklistItems.some((item) => item.completed) && (
+              ) : (
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 text-left max-h-[24vh] overflow-y-auto pr-1">
+                    {iCanLines.length === 1 ? (
+                      <div className="flex flex-wrap items-center justify-start gap-2.5">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-[11px] sm:text-xs font-black uppercase tracking-wider text-yellow-300 shrink-0">
+                          <Target className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                          <span>I Can</span>
+                        </span>
+                        <span className={`font-black text-white leading-snug break-words [overflow-wrap:anywhere] ${iCanSingleTextClass}`}>
+                          {iCanLines[0]}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-[11px] sm:text-xs font-black uppercase tracking-wider text-yellow-300">
+                          <Target className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                          <span>I Can</span>
+                        </span>
+                        <ul className="space-y-0.5 text-left">
+                          {iCanLines.map((line, idx) => (
+                            <li
+                              key={`${idx}_${line}`}
+                              className={`flex items-start gap-2 font-black text-white leading-snug ${iCanMultiTextClass}`}
+                            >
+                              <span className="text-yellow-400 shrink-0" aria-hidden="true">
+                                •
+                              </span>
+                              <span className="break-words [overflow-wrap:anywhere]">{line}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
-                    onClick={onUncheckAllChecklist}
-                    className="px-3.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-xs sm:text-sm rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={() => {
+                      setProjectorICanDraft(savedICan);
+                      setEditingProjectorICan(true);
+                    }}
+                    title='Edit "I Can" statement'
+                    className="px-2.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-yellow-300 font-bold text-xs rounded-xl border border-neutral-800 flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                   >
-                    <RotateCcw className="w-4 h-4 text-yellow-400" />
-                    <span>Uncheck All</span>
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
+          )}
+
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch overflow-y-auto lg:overflow-hidden">
+            {/* Left: Class Checklist */}
+            <div className="lg:col-span-7 xl:col-span-8 min-h-0 flex flex-col gap-3 sm:gap-3.5">
+              <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-4 sm:px-5 py-3.5 shrink-0">
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
+                  <div className="hidden sm:block" aria-hidden="true" />
+                  <div className="flex items-center justify-center gap-3 min-w-0 text-center">
+                    <span className="text-2xl sm:text-3xl shrink-0" aria-hidden="true">
+                      ✅
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-xl sm:text-2xl xl:text-3xl font-black text-yellow-300 truncate leading-tight">
+                        Class Checklist — {activeSection?.name || 'Class'}
+                      </h2>
+                      {iCanLines.length === 0 && !editingProjectorICan && (
+                        <p className="text-xs sm:text-sm text-neutral-300 font-medium mt-0.5">
+                          Tap any task to check it off as we finish it together
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+                    {iCanLines.length === 0 && !editingProjectorICan && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProjectorICanDraft('');
+                          setEditingProjectorICan(true);
+                        }}
+                        title='Add "I Can" statement for this period'
+                        className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/35 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Target className="w-3.5 h-3.5 text-yellow-400" />
+                        <span>+ I Can</span>
+                      </button>
+                    )}
+                    <span className="px-3.5 py-1.5 rounded-xl bg-black border border-neutral-800 font-mono tabular-nums font-black text-sm sm:text-base text-yellow-300 whitespace-nowrap">
+                      {checklistItems.filter((item) => item.completed).length}/{checklistItems.length}{' '}
+                      Done
+                    </span>
+                    {checklistItems.some((item) => item.completed) && (
+                      <button
+                        type="button"
+                        onClick={onUncheckAllChecklist}
+                        className="px-3.5 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-extrabold text-xs sm:text-sm rounded-xl border border-neutral-700 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-4 h-4 text-yellow-400" />
+                        <span>Uncheck All</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
 
             <form
               onSubmit={(e) => {
@@ -1073,14 +1408,20 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             ) : (
               <div
                 ref={checklistScrollRef}
-                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1 ${checklistTier.listGapClass}`}
+                className={`flex-1 min-h-0 max-h-[52vh] lg:max-h-none overflow-x-hidden pr-1 ${
+                  effectiveChecklistTierIdx >= activeChecklistTiers.length - 1
+                    ? 'overflow-y-auto'
+                    : 'overflow-y-hidden'
+                } ${checklistTier.listLayoutClass}`}
               >
                 {checklistItems.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => onToggleChecklistItem(item)}
-                    className={`w-full text-left rounded-2xl border-2 transition-colors flex items-center cursor-pointer ${checklistTier.itemGapClass} ${checklistTier.padClass} ${
+                    className={`w-full text-left rounded-2xl border-2 transition-colors flex items-center cursor-pointer ${
+                      checklistTier.cols > 1 ? 'h-full' : 'shrink-0'
+                    } ${checklistTier.itemGapClass} ${checklistTier.padClass} ${
                       item.completed
                         ? 'bg-emerald-950/20 border-emerald-500/45'
                         : 'bg-neutral-950 hover:bg-neutral-900 border-yellow-400/50 hover:border-yellow-400'
@@ -1104,7 +1445,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       }`}
                     />
                     <span
-                      className={`min-w-0 flex-1 font-black break-words ${checklistTier.textClass} ${
+                      className={`min-w-0 flex-1 font-black break-words [overflow-wrap:anywhere] ${checklistTier.textClass} ${
                         item.completed ? 'line-through text-neutral-500' : 'text-white'
                       }`}
                     >
@@ -1292,6 +1633,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               )}
             </section>
           </div>
+        </div>
         </div>
       ) : projectorMode === 'soundboard' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">

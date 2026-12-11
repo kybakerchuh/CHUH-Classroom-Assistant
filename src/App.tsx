@@ -74,6 +74,7 @@ import {
   updateClassroomQuarter,
   updateClassroomSettings,
   updatePassLightStatus,
+  updateSectionICanStatement,
   useStudentPass,
 } from './services/classroomService';
 import {
@@ -298,6 +299,7 @@ export default function App() {
             generatedGroups: Array.isArray(data.generatedGroups)
               ? (data.generatedGroups as GroupItem[])
               : [],
+            iCanStatement: typeof data.iCanStatement === 'string' ? data.iCanStatement : '',
             updatedByEmail: String(data.updatedByEmail || ''),
           };
         });
@@ -1315,22 +1317,43 @@ export default function App() {
     });
   };
 
+  const handleSaveICanStatement = async (nextStatement: string) => {
+    if (!activeSection) return;
+    const trimmed = nextStatement.trim().slice(0, 600);
+    const current = (activeSection.iCanStatement || '').trim();
+    if (trimmed === current) return;
+    await updateSectionICanStatement(activeSection.id, trimmed, teacherEmail);
+    showToast(
+      trimmed
+        ? `Saved "I Can" statement for ${activeSection.name}`
+        : `Cleared "I Can" statement for ${activeSection.name}`,
+    );
+  };
+
   const handleCopyChecklistBetweenSections = async (
     sourceSectionId: string,
     targetSectionIds: string[],
     itemsToCopy: ChecklistItem[],
-    options: { replaceExisting: boolean; resetCompleted: boolean },
+    options: { replaceExisting: boolean; resetCompleted: boolean; copyICan?: boolean },
   ) => {
     const cleanTargets = targetSectionIds.filter((id) => id && id !== sourceSectionId);
     if (cleanTargets.length === 0 || itemsToCopy.length === 0) return;
+    const sourceSec = sections.find((s) => s.id === sourceSectionId);
+    const iCanStatementToCopy =
+      options.copyICan && sourceSec?.iCanStatement?.trim()
+        ? sourceSec.iCanStatement.trim()
+        : undefined;
     const updatedCount = await copyChecklistToSections(
       cleanTargets,
       itemsToCopy,
-      options,
+      {
+        replaceExisting: options.replaceExisting,
+        resetCompleted: options.resetCompleted,
+        iCanStatementToCopy,
+      },
       teacherEmail,
     );
-    const sourceName =
-      sections.find((s) => s.id === sourceSectionId)?.name || 'selected period';
+    const sourceName = sourceSec?.name || 'selected period';
     showToast(
       `Copied ${itemsToCopy.length} ${itemsToCopy.length === 1 ? 'item' : 'items'} from ${sourceName} to ${updatedCount} ${updatedCount === 1 ? 'period' : 'periods'}!`,
     );
@@ -1861,6 +1884,7 @@ export default function App() {
               onUncheckAll={handleUncheckAllChecklist}
               onClearCompleted={handleClearCompletedChecklist}
               onClearAll={handleClearAllChecklist}
+              onSaveICanStatement={handleSaveICanStatement}
               onLoadSectionChecklist={getSectionChecklistItems}
               onCopyChecklistBetweenSections={handleCopyChecklistBetweenSections}
               onOpenProjector={() => {
@@ -2026,6 +2050,7 @@ export default function App() {
         onToggleChecklistItem={(item) => void handleToggleChecklistItem(item)}
         onAddChecklistItems={(texts) => void handleAddChecklistItems(texts)}
         onUncheckAllChecklist={() => void handleUncheckAllChecklist()}
+        onSaveICanStatement={handleSaveICanStatement}
         onLoadSectionChecklist={getSectionChecklistItems}
         onCopyChecklistBetweenSections={handleCopyChecklistBetweenSections}
       />

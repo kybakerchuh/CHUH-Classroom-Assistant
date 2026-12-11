@@ -240,6 +240,24 @@ export async function renameSection(sectionId: string, name: string, email: stri
   }
 }
 
+export async function updateSectionICanStatement(
+  sectionId: string,
+  iCanStatement: string,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
+  const cleaned = iCanStatement.trim().slice(0, 600);
+  try {
+    await updateDoc(sectionDocRef(sectionId), {
+      iCanStatement: cleaned,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteSectionWithChildren(sectionId: string): Promise<void> {
   const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
   try {
@@ -1068,7 +1086,7 @@ export async function getSectionChecklistItems(sectionId: string): Promise<Check
 export async function copyChecklistToSections(
   targetSectionIds: string[],
   items: ChecklistItem[],
-  options: { replaceExisting: boolean; resetCompleted: boolean },
+  options: { replaceExisting: boolean; resetCompleted: boolean; iCanStatementToCopy?: string },
   email: string,
 ): Promise<number> {
   const path = `classrooms/${CLASSROOM_ID}/sections`;
@@ -1076,6 +1094,10 @@ export async function copyChecklistToSections(
 
   try {
     const ops: Array<(batch: WriteBatch) => void> = [];
+    const cleanedICan =
+      typeof options.iCanStatementToCopy === 'string'
+        ? options.iCanStatementToCopy.trim().slice(0, 600)
+        : undefined;
 
     for (const targetSectionId of targetSectionIds) {
       const existingSnap = await getDocs(query(checklistItemsColRef(targetSectionId), limit(500)));
@@ -1091,6 +1113,16 @@ export async function copyChecklistToSections(
           return Math.max(max, Number.isFinite(ord) ? ord : 0);
         }, -1);
         baseOrder = maxOrder + 1;
+      }
+
+      if (cleanedICan) {
+        ops.push((batch) => {
+          batch.update(sectionDocRef(targetSectionId), {
+            iCanStatement: cleanedICan,
+            updatedAt: serverTimestamp(),
+            updatedByEmail: email,
+          });
+        });
       }
 
       items.forEach((item, idx) => {

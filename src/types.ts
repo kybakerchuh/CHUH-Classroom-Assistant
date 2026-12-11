@@ -53,6 +53,7 @@ export interface ClassSection {
   name: string;
   order: number;
   generatedGroups: GroupItem[];
+  iCanStatement?: string;
   updatedByEmail: string;
 }
 

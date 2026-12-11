@@ -23,3 +23,4 @@
 11. **Unbounded Group Array DoS**: Updating `generatedGroups` with 50 groups (`> 12`). -> **PERMISSION_DENIED**.
 12. **PassLog Tampering**: Attempting to update an existing `passLogs/{logId}` document to falsify `action` or `createdAt`. -> **PERMISSION_DENIED** (`allow update: if false`).
 13. **Checklist Text Overflow / Shadow Field**: Creating or updating a `checklistItems/{itemId}` doc with >200 chars or unapproved keys. -> **PERMISSION_DENIED**.
+14. **Section I Can Statement Overflow**: Updating `iCanStatement` on `sections/{sectionId}` with >600 chars or non-string value. -> **PERMISSION_DENIED** (`isValidSection`).

@@ -159,4 +159,17 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedOutcome: 'PERMISSION_DENIED',
     enforcedByRule: 'isValidChecklistItem() enforces text.size() <= 200 and sectionExists()',
   },
+  {
+    id: 14,
+    name: 'Section I Can Statement Overflow',
+    targetPath: '/classrooms/chuh-tigers/sections/sec_p2',
+    operation: 'update',
+    auth: { uid: 'u_baker', email: 'ky_baker@chuh.org', email_verified: true },
+    payload: {
+      iCanStatement: 'x'.repeat(650),
+      updatedByEmail: 'ky_baker@chuh.org',
+    },
+    expectedOutcome: 'PERMISSION_DENIED',
+    enforcedByRule: 'isValidSection() enforces iCanStatement.size() <= 600',
+  },
 ];

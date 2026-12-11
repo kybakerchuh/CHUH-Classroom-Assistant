@@ -88,6 +88,11 @@
           "type": "array",
           "description": "Bounded array (max 12) of generated color groups referencing student IDs."
         },
+        "iCanStatement": {
+          "type": "string",
+          "description": "Teacher-written I can learning target statement(s) displayed above the daily checklist.",
+          "maxLength": 600
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

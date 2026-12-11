@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -9,8 +9,10 @@ import {
   MonitorPlay,
   Plus,
   RotateCcw,
+  Save,
   Sparkles,
   Square,
+  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,12 +32,13 @@ interface ChecklistTabProps {
   onUncheckAll: () => Promise<void> | void;
   onClearCompleted: () => Promise<void> | void;
   onClearAll: () => Promise<void> | void;
+  onSaveICanStatement: (nextStatement: string) => Promise<void> | void;
   onLoadSectionChecklist: (sectionId: string) => Promise<ChecklistItem[]>;
   onCopyChecklistBetweenSections: (
     sourceSectionId: string,
     targetSectionIds: string[],
     items: ChecklistItem[],
-    options: { replaceExisting: boolean; resetCompleted: boolean },
+    options: { replaceExisting: boolean; resetCompleted: boolean; copyICan?: boolean },
   ) => Promise<void>;
   onOpenProjector: () => void;
 }
@@ -52,6 +55,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   onUncheckAll,
   onClearCompleted,
   onClearAll,
+  onSaveICanStatement,
   onLoadSectionChecklist,
   onCopyChecklistBetweenSections,
   onOpenProjector,
@@ -59,10 +63,36 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   const [rawInput, setRawInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
+  const savedICan = (section?.iCanStatement || '').trim();
+  const [iCanDraft, setICanDraft] = useState(savedICan);
+  const [isSavingICan, setIsSavingICan] = useState(false);
+  const isEditingICanRef = useRef(false);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
 
   const [copyModalIntent, setCopyModalIntent] = useState<'pull' | 'push' | null>(null);
+
+  useEffect(() => {
+    if (!isEditingICanRef.current) {
+      setICanDraft((section?.iCanStatement || '').trim());
+    }
+  }, [section?.id, section?.iCanStatement]);
+
+  const trimmedICanDraft = iCanDraft.trim();
+  const isICanDirty = trimmedICanDraft !== savedICan;
+
+  const handleSaveICan = async (valueToSave = trimmedICanDraft) => {
+    if (!section || isSavingICan) return;
+    const cleaned = valueToSave.trim().slice(0, 600);
+    if (cleaned === savedICan) return;
+    setIsSavingICan(true);
+    try {
+      await onSaveICanStatement(cleaned);
+    } finally {
+      setIsSavingICan(false);
+    }
+  };
 
   const cleanedPreview = useMemo(() => parseAndCleanChecklistInput(rawInput), [rawInput]);
 
@@ -98,6 +128,88 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* "I Can" Statements Section (Above the Daily Checklist) */}
+      <section className="bg-neutral-950 border border-yellow-400/45 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="iCanStatementInput"
+            className="text-sm sm:text-base font-black text-yellow-300 flex items-center gap-2"
+          >
+            <Target className="w-4 h-4 text-yellow-400 shrink-0" />
+            <span>&ldquo;I Can&rdquo; Statements</span>
+          </label>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-neutral-400 hidden sm:inline">
+              Shown above the daily checklist in both views
+            </span>
+            {savedICan && !isICanDirty && (
+              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">
+                Saved
+              </span>
+            )}
+            {isICanDirty && (
+              <span className="px-2 py-0.5 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 font-bold">
+                Unsaved edits
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+          <textarea
+            id="iCanStatementInput"
+            rows={2}
+            maxLength={600}
+            value={iCanDraft}
+            onFocus={() => {
+              isEditingICanRef.current = true;
+            }}
+            onChange={(e) => setICanDraft(e.target.value)}
+            onBlur={() => {
+              isEditingICanRef.current = false;
+              if (isICanDirty) {
+                void handleSaveICan();
+              }
+            }}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                void handleSaveICan();
+              }
+            }}
+            placeholder={
+              'Write today\'s "I Can" statement(s) for this class...\nExample: I can solve two-step linear equations and check my solution.'
+            }
+            className="flex-1 bg-black border border-neutral-700 focus:border-yellow-400 rounded-xl px-4 py-3 text-sm sm:text-base font-bold text-white placeholder-neutral-500 focus:ring-2 focus:ring-yellow-400 focus:outline-none resize-y min-h-[68px]"
+          />
+          <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={!isICanDirty || isSavingICan}
+              onClick={() => void handleSaveICan()}
+              className="px-4 py-2.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 disabled:opacity-45 disabled:cursor-not-allowed text-black font-black text-xs sm:text-sm rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Save className="w-4 h-4" />
+              <span>{isSavingICan ? 'Saving...' : 'Save I Can'}</span>
+            </button>
+            {(savedICan || trimmedICanDraft) && (
+              <button
+                type="button"
+                disabled={isSavingICan}
+                onClick={() => {
+                  setICanDraft('');
+                  void handleSaveICan('');
+                }}
+                className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-rose-300 font-bold text-xs rounded-xl border border-neutral-700 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* Header & Class Actions */}
       <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

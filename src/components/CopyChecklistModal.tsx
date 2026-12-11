@@ -15,7 +15,7 @@ interface CopyChecklistModalProps {
     sourceSectionId: string,
     targetSectionIds: string[],
     items: ChecklistItem[],
-    options: { replaceExisting: boolean; resetCompleted: boolean },
+    options: { replaceExisting: boolean; resetCompleted: boolean; copyICan?: boolean },
   ) => Promise<void>;
 }
 
@@ -36,6 +36,7 @@ export const CopyChecklistModal: React.FC<CopyChecklistModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [replaceExisting, setReplaceExisting] = useState(true);
   const [resetCompleted, setResetCompleted] = useState(true);
+  const [copyICan, setCopyICan] = useState(true);
   const [isCopying, setIsCopying] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -65,6 +66,7 @@ export const CopyChecklistModal: React.FC<CopyChecklistModalProps> = ({
     setActionError(null);
     setReplaceExisting(true);
     setResetCompleted(true);
+    setCopyICan(true);
     setErrorsBySection({});
 
     const seeded: Record<string, ChecklistItem[]> = {};
@@ -162,6 +164,10 @@ export const CopyChecklistModal: React.FC<CopyChecklistModalProps> = ({
 
   if (!isOpen) return null;
 
+  const sourceSection = sourceSectionId
+    ? sections.find((s) => s.id === sourceSectionId) || null
+    : null;
+  const sourceICanText = (sourceSection?.iCanStatement || '').trim();
   const sourceItems = sourceSectionId ? itemsBySection[sourceSectionId] || [] : [];
   const anyPeriodHasItems = sections.some((s) => (itemsBySection[s.id]?.length ?? 0) > 0);
 
@@ -187,6 +193,7 @@ export const CopyChecklistModal: React.FC<CopyChecklistModalProps> = ({
       await onCopyItems(sourceSectionId, targetSectionIds, sourceItems, {
         replaceExisting,
         resetCompleted,
+        copyICan: Boolean(sourceICanText) && copyICan,
       });
       onClose();
     } catch (error) {
@@ -297,12 +304,18 @@ export const CopyChecklistModal: React.FC<CopyChecklistModalProps> = ({
           <div className="bg-black border border-neutral-800 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-black text-yellow-300">
-                Preview from {sections.find((s) => s.id === sourceSectionId)?.name}
+                Preview from {sourceSection?.name}
               </span>
               <span className="font-mono tabular-nums font-bold text-neutral-400">
                 {sourceItems.length} {sourceItems.length === 1 ? 'item' : 'items'}
               </span>
             </div>
+            {sourceICanText && (
+              <div className="bg-neutral-950 border border-yellow-400/35 rounded-xl px-3 py-2 text-xs text-neutral-100 font-bold">
+                <span className="text-yellow-300 font-black mr-1.5">I Can:</span>
+                <span className="break-words">{sourceICanText}</span>
+              </div>
+            )}
             <ul className="space-y-1 max-h-32 overflow-y-auto pr-1">
               {sourceItems.map((item) => (
                 <li
@@ -434,6 +447,17 @@ export const CopyChecklistModal: React.FC<CopyChecklistModalProps> = ({
             />
             <span>Start all copied items unchecked</span>
           </label>
+          {sourceICanText && (
+            <label className="flex items-center gap-2.5 cursor-pointer text-neutral-200 font-bold">
+              <input
+                type="checkbox"
+                checked={copyICan}
+                onChange={(e) => setCopyICan(e.target.checked)}
+                className="w-4 h-4 accent-yellow-400 rounded cursor-pointer"
+              />
+              <span>Also copy &ldquo;I Can&rdquo; statement(s) to destination periods</span>
+            </label>
+          )}
         </div>
 
         {actionError && (
