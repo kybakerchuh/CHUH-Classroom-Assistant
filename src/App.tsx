@@ -1315,41 +1315,24 @@ export default function App() {
     });
   };
 
-  const handleCopyChecklistToSections = async (
+  const handleCopyChecklistBetweenSections = async (
+    sourceSectionId: string,
     targetSectionIds: string[],
+    itemsToCopy: ChecklistItem[],
     options: { replaceExisting: boolean; resetCompleted: boolean },
   ) => {
-    if (targetSectionIds.length === 0 || checklistItems.length === 0) return;
+    const cleanTargets = targetSectionIds.filter((id) => id && id !== sourceSectionId);
+    if (cleanTargets.length === 0 || itemsToCopy.length === 0) return;
     const updatedCount = await copyChecklistToSections(
-      targetSectionIds,
-      checklistItems,
+      cleanTargets,
+      itemsToCopy,
       options,
       teacherEmail,
     );
-    showToast(
-      `Copied checklist to ${updatedCount} ${updatedCount === 1 ? 'other class' : 'other classes'}!`,
-    );
-  };
-
-  const handleCopyChecklistFromSection = async (
-    sourceSectionId: string,
-    options: { replaceExisting: boolean; resetCompleted: boolean },
-    preloadedItems?: ChecklistItem[],
-  ) => {
-    if (!activeSection || !sourceSectionId || sourceSectionId === activeSection.id) return;
-    const sourceItems =
-      preloadedItems && preloadedItems.length > 0
-        ? preloadedItems
-        : await getSectionChecklistItems(sourceSectionId);
-    if (sourceItems.length === 0) {
-      showToast('Selected period has no checklist items to copy');
-      return;
-    }
-    await copyChecklistToSections([activeSection.id], sourceItems, options, teacherEmail);
     const sourceName =
       sections.find((s) => s.id === sourceSectionId)?.name || 'selected period';
     showToast(
-      `Copied ${sourceItems.length} ${sourceItems.length === 1 ? 'item' : 'items'} from ${sourceName}!`,
+      `Copied ${itemsToCopy.length} ${itemsToCopy.length === 1 ? 'item' : 'items'} from ${sourceName} to ${updatedCount} ${updatedCount === 1 ? 'period' : 'periods'}!`,
     );
   };
 
@@ -1878,7 +1861,8 @@ export default function App() {
               onUncheckAll={handleUncheckAllChecklist}
               onClearCompleted={handleClearCompletedChecklist}
               onClearAll={handleClearAllChecklist}
-              onCopyToSections={handleCopyChecklistToSections}
+              onLoadSectionChecklist={getSectionChecklistItems}
+              onCopyChecklistBetweenSections={handleCopyChecklistBetweenSections}
               onOpenProjector={() => {
                 setProjectorMode('checklist');
                 setProjectorOpen(true);
@@ -2043,7 +2027,7 @@ export default function App() {
         onAddChecklistItems={(texts) => void handleAddChecklistItems(texts)}
         onUncheckAllChecklist={() => void handleUncheckAllChecklist()}
         onLoadSectionChecklist={getSectionChecklistItems}
-        onCopyChecklistFromSection={handleCopyChecklistFromSection}
+        onCopyChecklistBetweenSections={handleCopyChecklistBetweenSections}
       />
 
       <PassHistoryModal

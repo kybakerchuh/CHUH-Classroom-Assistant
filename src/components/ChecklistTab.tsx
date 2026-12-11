@@ -15,11 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { ChecklistItem, ClassSection } from '../types';
-import {
-  cleanSingleChecklistLine,
-  detectCourseGroup,
-  parseAndCleanChecklistInput,
-} from '../utils/checklistFormat';
+import { cleanSingleChecklistLine, parseAndCleanChecklistInput } from '../utils/checklistFormat';
+import { CopyChecklistModal } from './CopyChecklistModal';
 
 interface ChecklistTabProps {
   section: ClassSection | null;
@@ -33,10 +30,13 @@ interface ChecklistTabProps {
   onUncheckAll: () => Promise<void> | void;
   onClearCompleted: () => Promise<void> | void;
   onClearAll: () => Promise<void> | void;
-  onCopyToSections: (
+  onLoadSectionChecklist: (sectionId: string) => Promise<ChecklistItem[]>;
+  onCopyChecklistBetweenSections: (
+    sourceSectionId: string,
     targetSectionIds: string[],
+    items: ChecklistItem[],
     options: { replaceExisting: boolean; resetCompleted: boolean },
-  ) => Promise<void> | void;
+  ) => Promise<void>;
   onOpenProjector: () => void;
 }
 
@@ -52,7 +52,8 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   onUncheckAll,
   onClearCompleted,
   onClearAll,
-  onCopyToSections,
+  onLoadSectionChecklist,
+  onCopyChecklistBetweenSections,
   onOpenProjector,
 }) => {
   const [rawInput, setRawInput] = useState('');
@@ -61,11 +62,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
 
-  const [showCopyModal, setShowCopyModal] = useState(false);
-  const [selectedTargetIds, setSelectedTargetIds] = useState<string[]>([]);
-  const [replaceExisting, setReplaceExisting] = useState(true);
-  const [resetCompleted, setResetCompleted] = useState(true);
-  const [isCopying, setIsCopying] = useState(false);
+  const [copyModalIntent, setCopyModalIntent] = useState<'pull' | 'push' | null>(null);
 
   const cleanedPreview = useMemo(() => parseAndCleanChecklistInput(rawInput), [rawInput]);
 
@@ -76,21 +73,6 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   const progressPct =
     items.length > 0 ? Math.round((completedCount / items.length) * 100) : 0;
 
-  const otherSections = useMemo(
-    () => sections.filter((s) => s.id !== section?.id),
-    [sections, section?.id],
-  );
-
-  const algebra1Targets = useMemo(
-    () => otherSections.filter((s) => detectCourseGroup(s.name) === 'algebra1'),
-    [otherSections],
-  );
-
-  const algebraPlusTargets = useMemo(
-    () => otherSections.filter((s) => detectCourseGroup(s.name) === 'algebraplus'),
-    [otherSections],
-  );
-
   const handleSubmitInput = async () => {
     if (cleanedPreview.length === 0 || isSaving) return;
     setIsSaving(true);
@@ -99,31 +81,6 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
       setRawInput('');
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleOpenCopyModal = () => {
-    const activeGroup = section ? detectCourseGroup(section.name) : 'other';
-    if (activeGroup === 'algebra1' && algebra1Targets.length > 0) {
-      setSelectedTargetIds(algebra1Targets.map((s) => s.id));
-    } else if (activeGroup === 'algebraplus' && algebraPlusTargets.length > 0) {
-      setSelectedTargetIds(algebraPlusTargets.map((s) => s.id));
-    } else {
-      setSelectedTargetIds(otherSections.map((s) => s.id));
-    }
-    setReplaceExisting(true);
-    setResetCompleted(true);
-    setShowCopyModal(true);
-  };
-
-  const handleConfirmCopy = async () => {
-    if (selectedTargetIds.length === 0 || items.length === 0 || isCopying) return;
-    setIsCopying(true);
-    try {
-      await onCopyToSections(selectedTargetIds, { replaceExisting, resetCompleted });
-      setShowCopyModal(false);
-    } finally {
-      setIsCopying(false);
     }
   };
 
@@ -172,11 +129,22 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
               <span>Project Checklist</span>
             </button>
 
-            {otherSections.length > 0 && items.length > 0 && (
+            {sections.length > 1 && (
               <button
                 type="button"
-                onClick={handleOpenCopyModal}
-                className="px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/35 flex items-center gap-1.5 transition-colors"
+                onClick={() => setCopyModalIntent('pull')}
+                className="px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/35 flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Copy from Period</span>
+              </button>
+            )}
+
+            {sections.length > 1 && items.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setCopyModalIntent('push')}
+                className="px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-yellow-300 font-extrabold text-xs sm:text-sm rounded-xl border border-yellow-400/35 flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Copy className="w-4 h-4" />
                 <span>Copy to Classes</span>
@@ -325,8 +293,9 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
               No checklist items yet for {section?.name || 'this class'}
             </p>
             <p className="text-sm text-neutral-400 max-w-md mx-auto">
-              Type or paste today&apos;s agenda above, or switch to another class period and click{' '}
-              <strong className="text-yellow-300">Copy to Classes</strong>.
+              Type or paste today&apos;s agenda above, or click{' '}
+              <strong className="text-yellow-300">Copy from Period</strong> above to copy from
+              another class.
             </p>
           </div>
         ) : (
@@ -462,150 +431,17 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
         )}
       </section>
 
-      {/* Copy Checklist to Other Classes Modal */}
-      {showCopyModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-neutral-950 border-2 border-yellow-400 rounded-3xl p-5 sm:p-6 max-w-lg w-full space-y-4 shadow-2xl animate-popIn relative">
-            <button
-              type="button"
-              onClick={() => setShowCopyModal(false)}
-              className="absolute top-4 right-4 text-neutral-400 hover:text-white"
-            >
-              <X className="w-6 h-6" />
-            </button>
-
-            <div className="space-y-1 pr-8">
-              <h3 className="text-xl font-black text-white flex items-center gap-2">
-                <Copy className="w-5 h-5 text-yellow-400" />
-                <span>Copy Checklist to Classes</span>
-              </h3>
-              <p className="text-xs sm:text-sm text-neutral-400">
-                Copy these {items.length} bullet items from{' '}
-                <strong className="text-yellow-300">{section?.name}</strong> to your other classes.
-              </p>
-            </div>
-
-            {/* Quick Class Group Selectors */}
-            <div className="flex flex-wrap gap-2">
-              {algebra1Targets.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTargetIds(algebra1Targets.map((s) => s.id))}
-                  className="px-3 py-1.5 bg-neutral-900 hover:bg-yellow-400 hover:text-black text-yellow-300 font-black text-xs rounded-xl border border-yellow-400/40 transition-colors"
-                >
-                  Other Algebra 1 ({algebra1Targets.length})
-                </button>
-              )}
-              {algebraPlusTargets.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTargetIds(algebraPlusTargets.map((s) => s.id))}
-                  className="px-3 py-1.5 bg-neutral-900 hover:bg-yellow-400 hover:text-black text-yellow-300 font-black text-xs rounded-xl border border-yellow-400/40 transition-colors"
-                >
-                  Other Algebra + ({algebraPlusTargets.length})
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSelectedTargetIds(otherSections.map((s) => s.id))}
-                className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-bold text-xs rounded-xl border border-neutral-700 transition-colors"
-              >
-                Select All
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedTargetIds([])}
-                className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 font-bold text-xs rounded-xl border border-neutral-800 transition-colors"
-              >
-                None
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {otherSections.map((targetSec) => {
-                const checked = selectedTargetIds.includes(targetSec.id);
-                const course = detectCourseGroup(targetSec.name);
-                return (
-                  <label
-                    key={targetSec.id}
-                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                      checked
-                        ? 'bg-yellow-400/10 border-yellow-400 text-white'
-                        : 'bg-black border-neutral-800 text-neutral-300 hover:border-neutral-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedTargetIds((prev) =>
-                              prev.includes(targetSec.id) ? prev : [...prev, targetSec.id],
-                            );
-                          } else {
-                            setSelectedTargetIds((prev) =>
-                              prev.filter((id) => id !== targetSec.id),
-                            );
-                          }
-                        }}
-                        className="w-4 h-4 accent-yellow-400 rounded cursor-pointer"
-                      />
-                      <span className="font-bold text-sm truncate">{targetSec.name}</span>
-                    </div>
-                    {course !== 'other' && (
-                      <span className="px-2 py-0.5 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] font-black text-yellow-300 shrink-0">
-                        {course === 'algebraplus' ? 'Algebra +' : 'Algebra 1'}
-                      </span>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-
-            <div className="bg-black border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 text-xs sm:text-sm">
-              <label className="flex items-center gap-2.5 cursor-pointer text-neutral-200 font-bold">
-                <input
-                  type="checkbox"
-                  checked={replaceExisting}
-                  onChange={(e) => setReplaceExisting(e.target.checked)}
-                  className="w-4 h-4 accent-yellow-400 rounded cursor-pointer"
-                />
-                <span>Replace existing checklist in selected classes</span>
-              </label>
-              <label className="flex items-center gap-2.5 cursor-pointer text-neutral-200 font-bold">
-                <input
-                  type="checkbox"
-                  checked={resetCompleted}
-                  onChange={(e) => setResetCompleted(e.target.checked)}
-                  className="w-4 h-4 accent-yellow-400 rounded cursor-pointer"
-                />
-                <span>Start all copied items unchecked</span>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowCopyModal(false)}
-                className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 font-bold text-sm rounded-xl border border-neutral-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={selectedTargetIds.length === 0 || isCopying}
-                onClick={() => void handleConfirmCopy()}
-                className="px-5 py-2.5 bg-gradient-to-r from-yellow-300 to-yellow-400 hover:from-yellow-200 hover:to-yellow-300 disabled:opacity-45 text-black font-black text-sm rounded-xl shadow-lg"
-              >
-                {isCopying
-                  ? 'Copying...'
-                  : `Copy to ${selectedTargetIds.length} ${selectedTargetIds.length === 1 ? 'Class' : 'Classes'}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Unified Copy Checklist Modal */}
+      <CopyChecklistModal
+        isOpen={copyModalIntent !== null}
+        onClose={() => setCopyModalIntent(null)}
+        sections={sections}
+        activeSection={section}
+        activeItems={items}
+        initialIntent={copyModalIntent ?? 'pull'}
+        onLoadSectionChecklist={onLoadSectionChecklist}
+        onCopyItems={onCopyChecklistBetweenSections}
+      />
     </div>
   );
 };

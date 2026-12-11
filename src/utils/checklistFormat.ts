@@ -108,7 +108,7 @@ export function parseAndCleanChecklistInput(raw: string): string[] {
 export type CourseGroupKey = 'algebra1' | 'algebraplus' | 'other';
 
 export function detectCourseGroup(sectionName: string): CourseGroupKey {
-  if (/algebra\s*(?:plus|\+)/i.test(sectionName)) return 'algebraplus';
-  if (/algebra\s*(?:1|i\b)/i.test(sectionName)) return 'algebra1';
+  if (/\balg(?:ebra)?\s*(?:plus|\+)/i.test(sectionName)) return 'algebraplus';
+  if (/\balg(?:ebra)?\s*(?:1|i\b)/i.test(sectionName)) return 'algebra1';
   return 'other';
 }
