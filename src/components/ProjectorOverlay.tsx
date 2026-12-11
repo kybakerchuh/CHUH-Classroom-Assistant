@@ -23,6 +23,7 @@ import {
   SoundButton,
   StudentRecord,
 } from '../types';
+import { subscribeStopAllSounds } from '../utils/audio';
 import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
@@ -200,6 +201,13 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
 
   const [dragInfo, setDragInfo] = useState<{ groupIdx: number; studentIdx: number } | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [iframeResetEpoch, setIframeResetEpoch] = useState(0);
+
+  useEffect(() => {
+    return subscribeStopAllSounds(() => {
+      setIframeResetEpoch((n) => n + 1);
+    });
+  }, []);
 
   const [groupFontMode, setGroupFontMode] = useState<GroupFontMode>(() => {
     try {
@@ -947,8 +955,11 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             <div className="flex items-center justify-center md:justify-end">
               <button
                 type="button"
-                onClick={onStopAllSounds}
-                className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm sm:text-base rounded-xl border border-rose-500/40 flex items-center gap-2 transition-colors"
+                onClick={() => {
+                  setIframeResetEpoch((n) => n + 1);
+                  onStopAllSounds();
+                }}
+                className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm sm:text-base rounded-xl border border-rose-500/40 flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
                 <span>Stop All</span>
@@ -988,13 +999,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                           <span>Play</span>
                         </span>
                         <iframe
+                          key={`${btn.id}_${iframeResetEpoch}`}
                           title={btn.label}
                           src={btn.source}
                           width={94}
                           height={89}
                           scrolling="no"
                           sandbox="allow-scripts allow-same-origin"
-                          className="absolute top-0 left-0 w-[94px] h-[89px] origin-top-left scale-[3.5] opacity-[0.005] cursor-pointer border-0 z-10"
+                          className="absolute top-1/2 left-1/2 w-[94px] h-[89px] -translate-x-1/2 -translate-y-1/2 scale-[7] opacity-[0.005] cursor-pointer border-0 z-10"
                         />
                       </div>
                     );
@@ -1004,7 +1016,10 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     <button
                       key={btn.id}
                       type="button"
-                      onClick={() => onPlaySound(btn)}
+                      onClick={() => {
+                        setIframeResetEpoch((n) => n + 1);
+                        onPlaySound(btn);
+                      }}
                       className={`bg-neutral-950 hover:bg-neutral-900 active:scale-[0.98] border-2 ${color.cardBorder} rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2.5 shadow-xl transition-all cursor-pointer min-h-[195px] ${
                         isPlaying ? 'ring-4 ring-yellow-400' : ''
                       }`}

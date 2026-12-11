@@ -37,6 +37,7 @@ import {
   PASS_LIGHT_META,
   PASS_LIGHT_ORDER,
   deduplicateAndSortSoundButtons,
+  extractMyInstantsSlug,
   suggestEmojiForSoundLabel,
 } from './constants';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
@@ -89,6 +90,7 @@ import {
   StudentRecord,
 } from './types';
 import {
+  getActivePlayToken,
   hasAudioGesture,
   installAudioUnlockListener,
   playAudioSrc,
@@ -97,6 +99,7 @@ import {
   playShuffleSound,
   playTickSound,
   playTimerAlarmSound,
+  resolveMyInstantsDirectMp3,
   stopAllBoardSounds,
   unlockAudioOnGesture,
 } from './utils/audio';
@@ -385,6 +388,39 @@ export default function App() {
     return installAudioUnlockListener(() => setMainAudioReady(true));
   }, [isRemoteMode]);
 
+  const [resolvedMp3ById, setResolvedMp3ById] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const candidates = cloudSoundButtons.filter((b) => b.kind === 'myinstants');
+    if (candidates.length === 0) return;
+
+    candidates.forEach((btn) => {
+      if (resolvedMp3ById[btn.id]) return;
+      const slug = extractMyInstantsSlug(btn.source);
+      if (!slug) return;
+      void resolveMyInstantsDirectMp3(slug).then((mp3Url) => {
+        if (cancelled || !mp3Url) return;
+        setResolvedMp3ById((prev) =>
+          prev[btn.id] === mp3Url ? prev : { ...prev, [btn.id]: mp3Url },
+        );
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudSoundButtons, resolvedMp3ById]);
+
+  const upgradedCloudSoundButtons = useMemo(
+    () =>
+      cloudSoundButtons.map((btn) => {
+        const resolved = btn.kind === 'myinstants' ? resolvedMp3ById[btn.id] : undefined;
+        return resolved ? { ...btn, kind: 'audio_url' as const, source: resolved } : btn;
+      }),
+    [cloudSoundButtons, resolvedMp3ById],
+  );
+
   const visibleFavoriteSoundButtons = useMemo(
     () => FAVORITE_MYINSTANTS_BUTTONS.filter((b) => !hiddenFavoriteSoundIds.includes(b.id)),
     [hiddenFavoriteSoundIds],
@@ -393,10 +429,10 @@ export default function App() {
   const allSoundButtons = useMemo(
     () =>
       deduplicateAndSortSoundButtons(visibleFavoriteSoundButtons, [
-        ...cloudSoundButtons,
+        ...upgradedCloudSoundButtons,
         ...localSoundButtons,
       ]),
-    [visibleFavoriteSoundButtons, cloudSoundButtons, localSoundButtons],
+    [visibleFavoriteSoundButtons, upgradedCloudSoundButtons, localSoundButtons],
   );
 
   // Keep activeSectionId valid when sections change
@@ -727,6 +763,10 @@ export default function App() {
     if (isRemoteMode) {
       postRemoteMessage({ type: 'REMOTE_PING' });
       const unsub = subscribeRemoteMessages((msg) => {
+        if (msg.type === 'CMD_STOP_SOUNDS') {
+          stopAllBoardSounds();
+          return;
+        }
         if (msg.type !== 'MAIN_STATE') return;
 
         const now = Date.now();
@@ -860,7 +900,9 @@ export default function App() {
             }
           } else if (msg.kind === 'local_file') {
             sendAck('started');
+            const tokenBeforeLoad = getActivePlayToken();
             void getLocalSoundObjectUrl(msg.source).then((objUrl) => {
+              if (getActivePlayToken() !== tokenBeforeLoad) return;
               if (!objUrl) {
                 clearHighlight();
                 sendAck('failed', 'error');
@@ -1094,7 +1136,9 @@ export default function App() {
     }
 
     if (btn.kind === 'local_file') {
+      const tokenBeforeLoad = getActivePlayToken();
       const objUrl = await getLocalSoundObjectUrl(btn.source);
+      if (getActivePlayToken() !== tokenBeforeLoad) return;
       if (!objUrl) {
         clearHighlight();
         showToast(`Could not load "${btn.label}" from browser storage.`, 'error');
@@ -1107,6 +1151,16 @@ export default function App() {
         showToast(`Could not play "${btn.label}".`, 'error');
       }
     }
+  };
+
+  const handleStopAllSounds = () => {
+    stopAllBoardSounds();
+    if (playingSoundTimerRef.current) {
+      window.clearTimeout(playingSoundTimerRef.current);
+      playingSoundTimerRef.current = null;
+    }
+    setPlayingSoundId(null);
+    postRemoteMessage({ type: 'CMD_STOP_SOUNDS' });
   };
 
   const handleToggleQueue = async (student: StudentRecord) => {
@@ -1727,7 +1781,7 @@ export default function App() {
                 setHiddenFavoriteSoundIds([]);
                 showToast('Restored all 19 favorite sound buttons!');
               }}
-              cloudButtons={cloudSoundButtons}
+              cloudButtons={upgradedCloudSoundButtons}
               localButtons={localSoundButtons}
               onAddCloudButton={async (input) => {
                 const created = await addSoundButton(
@@ -1754,10 +1808,7 @@ export default function App() {
                 showToast('Removed audio clip');
               }}
               onPlayButton={(btn) => void handlePlaySoundButton(btn)}
-              onStopAll={() => {
-                stopAllBoardSounds();
-                setPlayingSoundId(null);
-              }}
+              onStopAll={handleStopAllSounds}
               playingId={playingSoundId}
               onToast={showToast}
             />
@@ -1962,10 +2013,7 @@ export default function App() {
         onToggleQueue={(s) => void handleToggleQueue(s)}
         soundButtons={allSoundButtons}
         onPlaySound={(btn) => void handlePlaySoundButton(btn)}
-        onStopAllSounds={() => {
-          stopAllBoardSounds();
-          setPlayingSoundId(null);
-        }}
+        onStopAllSounds={handleStopAllSounds}
         playingSoundId={playingSoundId}
         checklistItems={checklistItems}
         onToggleChecklistItem={(item) => void handleToggleChecklistItem(item)}

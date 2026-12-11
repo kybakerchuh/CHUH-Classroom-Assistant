@@ -87,10 +87,24 @@ function createAudioContext(): AudioContext | null {
   }
 }
 
+const stopSoundsListeners = new Set<() => void>();
+
+export function subscribeStopAllSounds(listener: () => void): () => void {
+  stopSoundsListeners.add(listener);
+  return () => {
+    stopSoundsListeners.delete(listener);
+  };
+}
+
+export function getActivePlayToken(): number {
+  return activePlayToken;
+}
+
 export function stopAllBoardSounds(): void {
   activePlayToken += 1;
   activeAudioElements.forEach((audio) => {
     try {
+      audio.muted = true;
       audio.pause();
       audio.currentTime = 0;
       audio.removeAttribute('src');
@@ -111,6 +125,14 @@ export function stopAllBoardSounds(): void {
     }
   });
   activeContexts.clear();
+
+  stopSoundsListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Ignore listener errors
+    }
+  });
 }
 
 export async function playAudioSrc(src: string, onEnded?: () => void): Promise<void> {
@@ -119,6 +141,25 @@ export async function playAudioSrc(src: string, onEnded?: () => void): Promise<v
 
   const audio = new Audio(src);
   activeAudioElements.add(audio);
+
+  const silenceIfStale = (): boolean => {
+    if (myToken !== activePlayToken) {
+      try {
+        audio.muted = true;
+        audio.pause();
+        audio.currentTime = 0;
+        audio.removeAttribute('src');
+        audio.load();
+      } catch {
+        // Ignore cleanup errors
+      }
+      activeAudioElements.delete(audio);
+      return true;
+    }
+    return false;
+  };
+
+  audio.addEventListener('play', silenceIfStale);
   audio.addEventListener('ended', () => {
     activeAudioElements.delete(audio);
     if (myToken === activePlayToken) {
@@ -130,16 +171,9 @@ export async function playAudioSrc(src: string, onEnded?: () => void): Promise<v
   });
 
   try {
+    if (silenceIfStale()) return;
     await audio.play();
-    if (myToken !== activePlayToken) {
-      try {
-        audio.pause();
-        audio.currentTime = 0;
-      } catch {
-        // Ignore cleanup errors
-      }
-      activeAudioElements.delete(audio);
-    }
+    silenceIfStale();
   } catch (err) {
     activeAudioElements.delete(audio);
     if (
@@ -527,3 +561,102 @@ export function parseSoundUrlOrEmbed(rawInput: string): ParsedSoundInput | null 
 
   return null;
 }
+
+const MYINSTANTS_MP3_CACHE_KEY = 'chuh_myinstants_mp3_cache_v1';
+
+function readMp3Cache(): Record<string, string | null> {
+  try {
+    const raw = window.localStorage.getItem(MYINSTANTS_MP3_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, string | null>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMp3CacheEntry(slug: string, mp3Url: string | null): void {
+  try {
+    const curr = readMp3Cache();
+    curr[slug] = mp3Url;
+    window.localStorage.setItem(MYINSTANTS_MP3_CACHE_KEY, JSON.stringify(curr));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function probeAudioUrl(url: string, timeoutMs = 2200): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof Audio === 'undefined') {
+      resolve(false);
+      return;
+    }
+    let settled = false;
+    const audio = new Audio();
+    audio.preload = 'metadata';
+
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      audio.removeEventListener('loadedmetadata', onSuccess);
+      audio.removeEventListener('canplay', onSuccess);
+      audio.removeEventListener('error', onFail);
+      try {
+        audio.removeAttribute('src');
+        audio.load();
+      } catch {
+        // Ignore cleanup errors
+      }
+      resolve(ok);
+    };
+
+    const onSuccess = () => finish(true);
+    const onFail = () => finish(false);
+
+    const timer = window.setTimeout(() => finish(false), timeoutMs);
+    audio.addEventListener('loadedmetadata', onSuccess);
+    audio.addEventListener('canplay', onSuccess);
+    audio.addEventListener('error', onFail);
+    audio.src = url;
+  });
+}
+
+export function getCachedMyInstantsMp3(slug: string): string | null | undefined {
+  const cache = readMp3Cache();
+  return Object.prototype.hasOwnProperty.call(cache, slug) ? cache[slug] : undefined;
+}
+
+export async function resolveMyInstantsDirectMp3(slug: string): Promise<string | null> {
+  const normalizedSlug = slug.trim().toLowerCase();
+  if (!normalizedSlug) return null;
+
+  const cached = getCachedMyInstantsMp3(normalizedSlug);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const strippedId = normalizedSlug.replace(/-\d+$/, '');
+  const strippedSoundSuffix = strippedId.replace(/-(?:sound|effect|meme|button)$/i, '');
+  const rawNames = Array.from(
+    new Set([strippedId, strippedSoundSuffix, normalizedSlug].filter(Boolean)),
+  );
+  const candidates = rawNames.flatMap((name) => [
+    `https://www.myinstants.com/media/sounds/${name}.mp3`,
+    `https://www.myinstants.com/media/sounds/${name.replace(/-/g, '_')}.mp3`,
+  ]);
+
+  for (const url of candidates) {
+    const ok = await probeAudioUrl(url);
+    if (ok) {
+      writeMp3CacheEntry(normalizedSlug, url);
+      return url;
+    }
+  }
+
+  writeMp3CacheEntry(normalizedSlug, null);
+  return null;
+}
+

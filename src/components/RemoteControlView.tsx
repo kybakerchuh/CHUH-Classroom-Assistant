@@ -34,9 +34,11 @@ import {
   StudentRecord,
 } from '../types';
 import {
+  getActivePlayToken,
   playAudioSrc,
   playBuiltinSound,
   stopAllBoardSounds,
+  subscribeStopAllSounds,
   unlockAudioOnGesture,
 } from '../utils/audio';
 import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
@@ -113,7 +115,19 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   const [customSec, setCustomSec] = useState(0);
   const [quickChecklistInput, setQuickChecklistInput] = useState('');
   const [playingSoundId, setPlayingSoundId] = useState<string | null>(null);
+  const [iframeResetEpoch, setIframeResetEpoch] = useState(0);
   const playingSoundTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return subscribeStopAllSounds(() => {
+      setIframeResetEpoch((n) => n + 1);
+      if (playingSoundTimerRef.current) {
+        window.clearTimeout(playingSoundTimerRef.current);
+        playingSoundTimerRef.current = null;
+      }
+      setPlayingSoundId(null);
+    });
+  }, []);
 
   const pendingSoundRequestsRef = useRef<
     Map<
@@ -186,7 +200,9 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
       return;
     }
     if (btn.kind === 'local_file') {
+      const tokenBeforeLoad = getActivePlayToken();
       void getLocalSoundObjectUrl(btn.source).then((objUrl) => {
+        if (getActivePlayToken() !== tokenBeforeLoad) return;
         if (!objUrl) {
           clearHighlight();
           onToast(`Could not load "${btn.label}" from browser storage.`, 'error');
@@ -275,6 +291,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
   };
 
   const handleStopSounds = () => {
+    setIframeResetEpoch((n) => n + 1);
     stopAllBoardSounds();
     if (playingSoundTimerRef.current) {
       window.clearTimeout(playingSoundTimerRef.current);
@@ -723,7 +740,7 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
               <button
                 type="button"
                 onClick={handleStopSounds}
-                className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-bold text-xs rounded-lg border border-rose-500/30 flex items-center gap-1"
+                className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-bold text-xs rounded-lg border border-rose-500/30 flex items-center gap-1 cursor-pointer"
               >
                 <VolumeX className="w-3.5 h-3.5" />
                 <span>Stop</span>
@@ -751,13 +768,14 @@ export const RemoteControlView: React.FC<RemoteControlViewProps> = ({
                       </div>
                       <Play className={`w-3.5 h-3.5 shrink-0 fill-current ${color.headerText}`} />
                       <iframe
+                        key={`${b.id}_${iframeResetEpoch}`}
                         title={b.label}
                         src={b.source}
                         width={94}
                         height={89}
                         scrolling="no"
                         sandbox="allow-scripts allow-same-origin"
-                        className="absolute top-0 left-0 w-[94px] h-[89px] origin-top-left scale-[3.5] opacity-[0.005] cursor-pointer border-0 z-10"
+                        className="absolute top-1/2 left-1/2 w-[94px] h-[89px] -translate-x-1/2 -translate-y-1/2 scale-[7] opacity-[0.005] cursor-pointer border-0 z-10"
                       />
                     </div>
                   );

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Music,
@@ -22,7 +22,12 @@ import {
   suggestEmojiForSoundLabel,
 } from '../constants';
 import { BuiltinSoundPreset, ColorKey, SoundButton } from '../types';
-import { parseSoundUrlOrEmbed, playBuiltinSound } from '../utils/audio';
+import {
+  parseSoundUrlOrEmbed,
+  playBuiltinSound,
+  resolveMyInstantsDirectMp3,
+  subscribeStopAllSounds,
+} from '../utils/audio';
 
 interface SoundboardTabProps {
   favoriteButtons: SoundButton[];
@@ -87,6 +92,12 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
   const [iframeResetEpoch, setIframeResetEpoch] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return subscribeStopAllSounds(() => {
+      setIframeResetEpoch((n) => n + 1);
+    });
+  }, []);
 
   const favoriteIdSet = useMemo(
     () => new Set(favoriteButtons.map((b) => b.id)),
@@ -154,6 +165,10 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           setShowAddModal(false);
           return;
         }
+        const resolvedMp3 =
+          parsed.kind === 'myinstants' && slug
+            ? await resolveMyInstantsDirectMp3(slug)
+            : null;
         const finalLabel = label.trim() || parsed.suggestedLabel;
         const resolvedEmoji =
           emoji === '🔊' ? suggestEmojiForSoundLabel(finalLabel) : emoji;
@@ -161,8 +176,8 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           label: finalLabel,
           emoji: resolvedEmoji,
           colorKey,
-          kind: parsed.kind,
-          source: parsed.source,
+          kind: resolvedMp3 ? 'audio_url' : parsed.kind,
+          source: resolvedMp3 || parsed.source,
         });
         setShowAddModal(false);
         return;
@@ -275,7 +290,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
               setIframeResetEpoch((n) => n + 1);
               onStopAll();
             }}
-            className="px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm sm:text-base rounded-xl border border-rose-500/35 flex items-center gap-2 transition-colors whitespace-nowrap"
+            className="px-4 py-3 bg-neutral-900 hover:bg-neutral-800 text-rose-300 font-extrabold text-sm sm:text-base rounded-xl border border-rose-500/35 flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <VolumeX className="w-4 h-4" />
             <span>Stop All</span>
@@ -308,7 +323,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
             <button
               type="button"
               onClick={() => openModalWithTab('upload')}
-              className="px-3.5 py-2 bg-black hover:bg-neutral-900 text-emerald-300 font-bold text-xs sm:text-sm rounded-xl border border-emerald-500/40 flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-black hover:bg-neutral-900 text-emerald-300 font-bold text-xs sm:text-sm rounded-xl border border-emerald-500/40 flex items-center gap-1.5 cursor-pointer"
             >
               <Upload className="w-4 h-4" />
               <span>Upload MP3 File</span>
@@ -328,7 +343,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                     type="button"
                     onClick={() => playBuiltinSound(preset.key)}
                     title={`Preview ${preset.label}`}
-                    className="flex items-center gap-2.5 min-w-0 text-left group flex-1"
+                    className="flex items-center gap-2.5 min-w-0 text-left group flex-1 cursor-pointer"
                   >
                     <span className="text-2xl shrink-0">{preset.emoji}</span>
                     <div className="min-w-0">
@@ -438,7 +453,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                       height={89}
                       scrolling="no"
                       sandbox="allow-scripts allow-same-origin"
-                      className="absolute top-0 left-0 w-[94px] h-[89px] origin-top-left scale-[3.5] opacity-[0.005] cursor-pointer border-0 z-10"
+                      className="absolute top-1/2 left-1/2 w-[94px] h-[89px] -translate-x-1/2 -translate-y-1/2 scale-[7] opacity-[0.005] cursor-pointer border-0 z-10"
                     />
                   </div>
                 ) : (
@@ -642,7 +657,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                           setColorKey(preset.colorKey);
                           playBuiltinSound(preset.key);
                         }}
-                        className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-colors ${
+                        className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
                           selectedPreset === preset.key
                             ? 'bg-yellow-400/15 border-yellow-400 text-white'
                             : 'bg-black border-neutral-800 text-neutral-300 hover:border-neutral-600'
