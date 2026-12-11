@@ -641,21 +641,21 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   const iCanBannerPadClass =
     iCanLines.length >= 4 || savedICan.length > 260
       ? 'px-4 py-2'
-      : iCanLines.length >= 2 || savedICan.length > 130 || checklistItems.length >= 8
+      : iCanLines.length >= 2 || savedICan.length > 140 || checklistItems.length >= 10
         ? 'px-4 sm:px-5 py-2'
         : 'px-4 sm:px-5 py-2 sm:py-2.5';
   const iCanSingleTextClass =
-    savedICan.length > 220
+    savedICan.length > 260
+      ? 'text-base sm:text-lg xl:text-xl'
+      : savedICan.length > 140 || checklistItems.length >= 10
+        ? 'text-lg sm:text-xl xl:text-2xl'
+        : 'text-xl sm:text-2xl xl:text-[28px]';
+  const iCanMultiTextClass =
+    iCanLines.length >= 4 || savedICan.length > 260
       ? 'text-sm sm:text-base xl:text-lg'
-      : savedICan.length > 120 || checklistItems.length >= 8
+      : iCanLines.length >= 3 || savedICan.length > 160 || checklistItems.length >= 10
         ? 'text-base sm:text-lg xl:text-xl'
         : 'text-lg sm:text-xl xl:text-2xl';
-  const iCanMultiTextClass =
-    iCanLines.length >= 4 || savedICan.length > 240
-      ? 'text-xs sm:text-sm xl:text-base'
-      : iCanLines.length >= 3 || savedICan.length > 140 || checklistItems.length >= 8
-        ? 'text-sm sm:text-base xl:text-lg'
-        : 'text-base sm:text-lg xl:text-xl';
 
   const handleSaveProjectorICan = async (nextValue = projectorICanDraft) => {
     if (isSavingProjectorICan) return;
@@ -1253,9 +1253,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 text-left max-h-[24vh] overflow-y-auto pr-1">
                     {iCanLines.length === 1 ? (
-                      <div className="flex flex-wrap items-center justify-start gap-2.5">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-xs sm:text-[13px] font-black uppercase tracking-wider text-yellow-300 shrink-0">
-                          <Target className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                      <div className="flex flex-wrap items-center justify-start gap-3">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-xs sm:text-sm font-black uppercase tracking-wider text-yellow-300 shrink-0">
+                          <Target className="w-4 h-4 text-yellow-400 shrink-0" />
                           <span>I Can</span>
                         </span>
                         <span className={`font-black text-white leading-snug break-words [overflow-wrap:anywhere] ${iCanSingleTextClass}`}>
@@ -1264,8 +1264,8 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                       </div>
                     ) : (
                       <div className="flex flex-col items-start gap-1">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-xs sm:text-[13px] font-black uppercase tracking-wider text-yellow-300">
-                          <Target className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-xs sm:text-sm font-black uppercase tracking-wider text-yellow-300">
+                          <Target className="w-4 h-4 text-yellow-400 shrink-0" />
                           <span>I Can</span>
                         </span>
                         <ul className="space-y-0.5 text-left">

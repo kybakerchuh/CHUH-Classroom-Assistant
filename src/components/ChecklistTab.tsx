@@ -133,9 +133,9 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label
             htmlFor="iCanStatementInput"
-            className="text-sm sm:text-base font-black text-yellow-300 flex items-center gap-2"
+            className="text-base sm:text-lg font-black text-yellow-300 flex items-center gap-2"
           >
-            <Target className="w-4 h-4 text-yellow-400 shrink-0" />
+            <Target className="w-5 h-5 text-yellow-400 shrink-0" />
             <span>&ldquo;I Can&rdquo; Statements</span>
           </label>
           <div className="flex items-center gap-2 text-xs">
@@ -180,7 +180,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
             placeholder={
               'Write today\'s "I Can" statement(s) for this class...\nExample: I can solve two-step linear equations and check my solution.'
             }
-            className="flex-1 bg-black border border-neutral-700 focus:border-yellow-400 rounded-xl px-4 py-3 text-sm sm:text-base font-bold text-white placeholder-neutral-500 focus:ring-2 focus:ring-yellow-400 focus:outline-none resize-y min-h-[68px]"
+            className="flex-1 bg-black border border-neutral-700 focus:border-yellow-400 rounded-xl px-4 py-3 text-base sm:text-lg font-bold text-white placeholder-neutral-500 focus:ring-2 focus:ring-yellow-400 focus:outline-none resize-y min-h-[68px]"
           />
           <div className="flex sm:flex-col items-stretch gap-2 shrink-0">
             <button
