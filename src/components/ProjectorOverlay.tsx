@@ -1915,9 +1915,10 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     </h3>
                   </div>
                   <span
+                    title={`Group ${groupIdx + 1} (${resolvedStudents.length} students)`}
                     className={`text-sm sm:text-base font-black ${color.badgeBg} text-black px-3 py-0.5 rounded-full shrink-0 font-mono tabular-nums`}
                   >
-                    {resolvedStudents.length}
+                    {groupIdx + 1}
                   </span>
                 </div>
 

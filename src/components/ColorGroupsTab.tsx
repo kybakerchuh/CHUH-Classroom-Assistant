@@ -229,9 +229,10 @@ export const ColorGroupsTab: React.FC<ColorGroupsTabProps> = ({
                     </h3>
                   </div>
                   <span
-                    className={`text-xs font-black ${color.badgeBg} text-black px-2 py-0.5 rounded-full font-mono tabular-nums shrink-0`}
+                    title={`Group ${groupIdx + 1} (${resolvedStudents.length} students)`}
+                    className={`text-xs font-black ${color.badgeBg} text-black px-2.5 py-0.5 rounded-full font-mono tabular-nums shrink-0`}
                   >
-                    {resolvedStudents.length}
+                    {groupIdx + 1}
                   </span>
                 </div>
 
