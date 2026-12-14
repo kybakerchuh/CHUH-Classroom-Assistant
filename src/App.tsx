@@ -75,6 +75,7 @@ import {
   updateClassroomSettings,
   updatePassLightStatus,
   updateSectionICanStatement,
+  updateSoundButtonAudioUrl,
   useStudentPass,
 } from './services/classroomService';
 import {
@@ -392,6 +393,7 @@ export default function App() {
   }, [isRemoteMode]);
 
   const [resolvedMp3ById, setResolvedMp3ById] = useState<Record<string, string>>({});
+  const attemptedMp3ResolveIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -399,21 +401,29 @@ export default function App() {
     if (candidates.length === 0) return;
 
     candidates.forEach((btn) => {
-      if (resolvedMp3ById[btn.id]) return;
+      if (resolvedMp3ById[btn.id] || attemptedMp3ResolveIdsRef.current.has(btn.id)) return;
       const slug = extractMyInstantsSlug(btn.source);
       if (!slug) return;
+      attemptedMp3ResolveIdsRef.current.add(btn.id);
       void resolveMyInstantsDirectMp3(slug).then((mp3Url) => {
-        if (cancelled || !mp3Url) return;
+        if (cancelled) {
+          attemptedMp3ResolveIdsRef.current.delete(btn.id);
+          return;
+        }
+        if (!mp3Url) return;
         setResolvedMp3ById((prev) =>
           prev[btn.id] === mp3Url ? prev : { ...prev, [btn.id]: mp3Url },
         );
+        if (teacherEmail) {
+          void updateSoundButtonAudioUrl(btn.id, mp3Url, teacherEmail);
+        }
       });
     });
 
     return () => {
       cancelled = true;
     };
-  }, [cloudSoundButtons, resolvedMp3ById]);
+  }, [cloudSoundButtons, resolvedMp3ById, teacherEmail]);
 
   const upgradedCloudSoundButtons = useMemo(
     () =>

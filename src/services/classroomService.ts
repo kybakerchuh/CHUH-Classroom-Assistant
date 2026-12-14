@@ -894,6 +894,25 @@ export async function addSoundButton(
   }
 }
 
+export async function updateSoundButtonAudioUrl(
+  buttonId: string,
+  audioUrl: string,
+  email: string,
+): Promise<void> {
+  const cleanSource = audioUrl.trim().slice(0, 500);
+  if (!cleanSource.startsWith('https://')) return;
+  try {
+    await updateDoc(soundButtonDocRef(buttonId), {
+      kind: 'audio_url',
+      source: cleanSource,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch {
+    // Non-fatal background upgrade
+  }
+}
+
 export async function deleteSoundButton(buttonId: string): Promise<void> {
   const path = `classrooms/${CLASSROOM_ID}/soundButtons/${buttonId}`;
   try {

@@ -564,20 +564,25 @@ export function parseSoundUrlOrEmbed(rawInput: string): ParsedSoundInput | null 
 
 const MYINSTANTS_MP3_CACHE_KEY = 'chuh_myinstants_mp3_cache_v1';
 
-function readMp3Cache(): Record<string, string | null> {
+function readMp3Cache(): Record<string, string> {
   try {
     const raw = window.localStorage.getItem(MYINSTANTS_MP3_CACHE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, string | null>)
-      : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    const cleaned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.startsWith('https://')) {
+        cleaned[k] = v;
+      }
+    }
+    return cleaned;
   } catch {
     return {};
   }
 }
 
-function writeMp3CacheEntry(slug: string, mp3Url: string | null): void {
+function writeMp3CacheEntry(slug: string, mp3Url: string): void {
   try {
     const curr = readMp3Cache();
     curr[slug] = mp3Url;
@@ -587,7 +592,7 @@ function writeMp3CacheEntry(slug: string, mp3Url: string | null): void {
   }
 }
 
-function probeAudioUrl(url: string, timeoutMs = 2200): Promise<boolean> {
+function probeAudioUrl(url: string, timeoutMs = 2400): Promise<boolean> {
   return new Promise((resolve) => {
     if (typeof Audio === 'undefined') {
       resolve(false);
@@ -624,39 +629,113 @@ function probeAudioUrl(url: string, timeoutMs = 2200): Promise<boolean> {
   });
 }
 
-export function getCachedMyInstantsMp3(slug: string): string | null | undefined {
+async function firstSuccessfulAudioUrl(urls: string[]): Promise<string | null> {
+  if (urls.length === 0) return null;
+  return new Promise((resolve) => {
+    let remaining = urls.length;
+    let settled = false;
+    urls.forEach((url) => {
+      void probeAudioUrl(url, 2500).then((ok) => {
+        if (settled) return;
+        if (ok) {
+          settled = true;
+          resolve(url);
+          return;
+        }
+        remaining -= 1;
+        if (remaining === 0) {
+          settled = true;
+          resolve(null);
+        }
+      });
+    });
+  });
+}
+
+async function fetchMyInstantsEmbedMp3(slug: string): Promise<string | null> {
+  if (typeof fetch === 'undefined') return null;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = window.setTimeout(() => controller?.abort(), 5000);
+  try {
+    const embedUrl = `https://www.myinstants.com/instant/${encodeURIComponent(slug)}/embed/`;
+    const res = await fetch(`https://r.jina.ai/${embedUrl}`, {
+      headers: { 'x-return-format': 'html' },
+      signal: controller?.signal,
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const match = html.match(
+      /(?:https?:\/\/www\.myinstants\.com)?\/media\/sounds\/([a-zA-Z0-9._-]+\.(?:mp3|wav|ogg))/i,
+    );
+    if (!match || !match[1]) return null;
+    const candidate = `https://www.myinstants.com/media/sounds/${match[1]}`.slice(0, 500);
+    const ok = await probeAudioUrl(candidate, 3000);
+    return ok ? candidate : null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export function getCachedMyInstantsMp3(slug: string): string | undefined {
   const cache = readMp3Cache();
   return Object.prototype.hasOwnProperty.call(cache, slug) ? cache[slug] : undefined;
 }
 
-export async function resolveMyInstantsDirectMp3(slug: string): Promise<string | null> {
+const inFlightMyInstantsLookups = new Map<string, Promise<string | null>>();
+
+export function resolveMyInstantsDirectMp3(slug: string): Promise<string | null> {
   const normalizedSlug = slug.trim().toLowerCase();
-  if (!normalizedSlug) return null;
+  if (!normalizedSlug) return Promise.resolve(null);
 
   const cached = getCachedMyInstantsMp3(normalizedSlug);
-  if (cached !== undefined) {
-    return cached;
+  if (cached) {
+    return Promise.resolve(cached);
   }
 
-  const strippedId = normalizedSlug.replace(/-\d+$/, '');
-  const strippedSoundSuffix = strippedId.replace(/-(?:sound|effect|meme|button)$/i, '');
-  const rawNames = Array.from(
-    new Set([strippedId, strippedSoundSuffix, normalizedSlug].filter(Boolean)),
-  );
-  const candidates = rawNames.flatMap((name) => [
-    `https://www.myinstants.com/media/sounds/${name}.mp3`,
-    `https://www.myinstants.com/media/sounds/${name.replace(/-/g, '_')}.mp3`,
-  ]);
+  const existing = inFlightMyInstantsLookups.get(normalizedSlug);
+  if (existing) {
+    return existing;
+  }
 
-  for (const url of candidates) {
-    const ok = await probeAudioUrl(url);
-    if (ok) {
-      writeMp3CacheEntry(normalizedSlug, url);
-      return url;
+  const task = (async (): Promise<string | null> => {
+    const strippedId = normalizedSlug.replace(/-\d+$/, '');
+    const strippedSuffix = strippedId.replace(
+      /(?:-(?:sound|effect|sfx|audio|meme|button|mp3|trimmed|short|full))+$/i,
+      '',
+    );
+    const noLeadingThe = strippedSuffix.replace(/^the-/, '');
+    const rawNames = Array.from(
+      new Set([strippedId, strippedSuffix, noLeadingThe, normalizedSlug].filter(Boolean)),
+    );
+    const candidates = Array.from(
+      new Set(
+        rawNames.flatMap((name) => [
+          `https://www.myinstants.com/media/sounds/${name}.mp3`,
+          `https://www.myinstants.com/media/sounds/${name.replace(/-/g, '_')}.mp3`,
+        ]),
+      ),
+    );
+
+    const directHit = await firstSuccessfulAudioUrl(candidates);
+    if (directHit) {
+      writeMp3CacheEntry(normalizedSlug, directHit);
+      return directHit;
     }
-  }
 
-  writeMp3CacheEntry(normalizedSlug, null);
-  return null;
+    const extractedHit = await fetchMyInstantsEmbedMp3(normalizedSlug);
+    if (extractedHit) {
+      writeMp3CacheEntry(normalizedSlug, extractedHit);
+      return extractedHit;
+    }
+
+    return null;
+  })().finally(() => {
+    inFlightMyInstantsLookups.delete(normalizedSlug);
+  });
+
+  inFlightMyInstantsLookups.set(normalizedSlug, task);
+  return task;
 }
 
