@@ -1313,9 +1313,9 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
             </div>
           )}
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch overflow-y-auto lg:overflow-hidden">
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[minmax(0,1fr)_395px] 2xl:grid-cols-[minmax(0,1fr)_410px] gap-4 items-stretch overflow-y-auto lg:overflow-hidden">
             {/* Left: Class Checklist */}
-            <div className="lg:col-span-7 xl:col-span-8 min-h-0 flex flex-col gap-3 sm:gap-3.5">
+            <div className="min-w-0 min-h-0 flex flex-col gap-3 sm:gap-3.5">
               <div className="bg-neutral-950 border border-neutral-800 rounded-2xl px-4 sm:px-5 py-3.5 shrink-0">
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3">
                   <div className="hidden sm:block" aria-hidden="true" />
@@ -1602,7 +1602,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
           </div>
 
           {/* Right: Currently Out + Restroom Line Underneath */}
-          <div className="lg:col-span-5 xl:col-span-4 min-h-0 flex flex-col gap-3 sm:gap-4">
+          <div className="min-w-0 min-h-0 flex flex-col gap-3 sm:gap-4">
             {/* Currently Out */}
             <section
               className={`rounded-3xl border-2 p-4 sm:p-5 shadow-2xl shrink-0 ${
