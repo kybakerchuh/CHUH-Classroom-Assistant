@@ -88,7 +88,7 @@ service cloud.firestore {
 
     function isValidSection(data, sectionId) {
       return data.keys().hasAll(['id', 'name', 'order', 'generatedGroups', 'updatedAt', 'updatedByEmail'])
-        && data.keys().hasOnly(['id', 'name', 'order', 'generatedGroups', 'iCanStatement', 'updatedAt', 'updatedByEmail'])
+        && data.keys().hasOnly(['id', 'name', 'order', 'generatedGroups', 'iCanStatement', 'assignmentDocUrl', 'updatedAt', 'updatedByEmail'])
         && isValidId(data.id)
         && data.id == sectionId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
@@ -96,6 +96,15 @@ service cloud.firestore {
         && data.generatedGroups is list && data.generatedGroups.size() <= 12
         && (data.generatedGroups.size() == 0 || isValidGroupItem(data.generatedGroups[0]))
         && (!('iCanStatement' in data) || (data.iCanStatement is string && data.iCanStatement.size() <= 600))
+        && (!('assignmentDocUrl' in data) || (
+          data.assignmentDocUrl is string
+          && data.assignmentDocUrl.size() <= 500
+          && (
+            data.assignmentDocUrl == ''
+            || data.assignmentDocUrl.matches('^https://docs\\.google\\.com/.*')
+            || data.assignmentDocUrl.matches('^https://drive\\.google\\.com/.*')
+          )
+        ))
         && data.updatedAt is timestamp
         && data.updatedAt == request.time
         && isOwnAuditEmail(data.updatedByEmail);
@@ -240,6 +249,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt', 'updatedByEmail']) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['generatedGroups', 'updatedAt', 'updatedByEmail']) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['iCanStatement', 'updatedAt', 'updatedByEmail']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['assignmentDocUrl', 'updatedAt', 'updatedByEmail']) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt', 'updatedByEmail'])
           );
         allow delete: if isAllowedTeacher() && classroomId == 'chuh-tigers' && isValidId(sectionId);

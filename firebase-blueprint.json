@@ -93,6 +93,11 @@
           "description": "Teacher-written I can learning target statement(s) displayed above the daily checklist.",
           "maxLength": 600
         },
+        "assignmentDocUrl": {
+          "type": "string",
+          "description": "Optional Google Docs or Google Drive assignment preview URL shown alongside the class checklist.",
+          "maxLength": 500
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

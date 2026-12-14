@@ -74,10 +74,12 @@ import {
   updateClassroomQuarter,
   updateClassroomSettings,
   updatePassLightStatus,
+  updateSectionAssignmentDocUrl,
   updateSectionICanStatement,
   updateSoundButtonAudioUrl,
   useStudentPass,
 } from './services/classroomService';
+import { parseGoogleDocLink } from './utils/googleDocs';
 import {
   ActiveTab,
   BuiltinSoundPreset,
@@ -301,6 +303,7 @@ export default function App() {
               ? (data.generatedGroups as GroupItem[])
               : [],
             iCanStatement: typeof data.iCanStatement === 'string' ? data.iCanStatement : '',
+            assignmentDocUrl: typeof data.assignmentDocUrl === 'string' ? data.assignmentDocUrl : '',
             updatedByEmail: String(data.updatedByEmail || ''),
           };
         });
@@ -1340,6 +1343,24 @@ export default function App() {
     );
   };
 
+  const handleSaveAssignmentDocUrl = async (nextUrl: string) => {
+    if (!activeSection) return;
+    const trimmed = nextUrl.trim();
+    const parsed = trimmed ? parseGoogleDocLink(trimmed) : null;
+    if (trimmed && !parsed) {
+      throw new Error('Please paste a valid Google Docs, Slides, Sheets, or Drive link.');
+    }
+    const normalized = parsed ? parsed.canonicalUrl : '';
+    const current = (activeSection.assignmentDocUrl || '').trim();
+    if (normalized === current) return;
+    await updateSectionAssignmentDocUrl(activeSection.id, normalized, teacherEmail);
+    showToast(
+      normalized
+        ? `Added ${parsed?.docTypeLabel || 'Google Doc'} preview for ${activeSection.name}`
+        : `Removed assignment preview for ${activeSection.name}`,
+    );
+  };
+
   const handleCopyChecklistBetweenSections = async (
     sourceSectionId: string,
     targetSectionIds: string[],
@@ -1903,6 +1924,7 @@ export default function App() {
               onClearCompleted={handleClearCompletedChecklist}
               onClearAll={handleClearAllChecklist}
               onSaveICanStatement={handleSaveICanStatement}
+              onSaveAssignmentDocUrl={handleSaveAssignmentDocUrl}
               onLoadSectionChecklist={getSectionChecklistItems}
               onCopyChecklistBetweenSections={handleCopyChecklistBetweenSections}
               onOpenProjector={() => {
@@ -2069,6 +2091,7 @@ export default function App() {
         onAddChecklistItems={(texts) => void handleAddChecklistItems(texts)}
         onUncheckAllChecklist={() => void handleUncheckAllChecklist()}
         onSaveICanStatement={handleSaveICanStatement}
+        onSaveAssignmentDocUrl={handleSaveAssignmentDocUrl}
         onLoadSectionChecklist={getSectionChecklistItems}
         onCopyChecklistBetweenSections={handleCopyChecklistBetweenSections}
       />

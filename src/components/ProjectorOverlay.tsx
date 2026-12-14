@@ -6,6 +6,7 @@ import {
   Copy,
   Edit3,
   ExternalLink,
+  FileText,
   ListOrdered,
   OctagonAlert,
   Play,
@@ -33,6 +34,8 @@ import {
 import { subscribeStopAllSounds } from '../utils/audio';
 import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
+import { parseGoogleDocLink } from '../utils/googleDocs';
+import { AssignmentDocModal } from './AssignmentDocModal';
 import { CopyChecklistModal } from './CopyChecklistModal';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
 import { PassTrafficLightProjectorCard } from './PassTrafficLight';
@@ -357,6 +360,7 @@ interface ProjectorOverlayProps {
   onAddChecklistItems: (texts: string[]) => void;
   onUncheckAllChecklist: () => void;
   onSaveICanStatement: (nextStatement: string) => Promise<void> | void;
+  onSaveAssignmentDocUrl: (nextUrl: string) => Promise<void> | void;
   onLoadSectionChecklist: (sectionId: string) => Promise<ChecklistItem[]>;
   onCopyChecklistBetweenSections: (
     sourceSectionId: string,
@@ -408,6 +412,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   onAddChecklistItems,
   onUncheckAllChecklist,
   onSaveICanStatement,
+  onSaveAssignmentDocUrl,
   onLoadSectionChecklist,
   onCopyChecklistBetweenSections,
 }) => {
@@ -417,6 +422,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   const [editingProjectorICan, setEditingProjectorICan] = useState(false);
   const [projectorICanDraft, setProjectorICanDraft] = useState('');
   const [isSavingProjectorICan, setIsSavingProjectorICan] = useState(false);
+  const [showAssignmentDocModal, setShowAssignmentDocModal] = useState(false);
 
   const [showCopyChecklistModal, setShowCopyChecklistModal] = useState(false);
 
@@ -546,6 +552,11 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
   );
 
   const savedICan = (activeSection?.iCanStatement || '').trim();
+  const savedDocUrl = (activeSection?.assignmentDocUrl || '').trim();
+  const parsedDoc = useMemo(
+    () => (savedDocUrl ? parseGoogleDocLink(savedDocUrl) : null),
+    [savedDocUrl],
+  );
 
   useLayoutEffect(() => {
     if (!isOpen || projectorMode !== 'checklist' || checklistItems.length === 0) return;
@@ -570,6 +581,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
     projectorMode,
     activeSection?.id,
     savedICan,
+    savedDocUrl,
     editingProjectorICan,
     checklistItems.length,
     showTimerBanner,
@@ -589,7 +601,7 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
     [canUseTwoColChecklist, canUseThreeColChecklist],
   );
 
-  const checklistFitKey = `${activeSection?.id || ''}|${checklistSignature}|${savedICan}|${editingProjectorICan ? 1 : 0}|${checklistBoxSize.width}x${checklistBoxSize.height}|${activeChecklistTiers.length}|${showTimerBanner ? 1 : 0}|${isSpinning ? 1 : 0}|${spotlightWinner?.id || ''}`;
+  const checklistFitKey = `${activeSection?.id || ''}|${checklistSignature}|${savedICan}|${savedDocUrl}|${editingProjectorICan ? 1 : 0}|${checklistBoxSize.width}x${checklistBoxSize.height}|${activeChecklistTiers.length}|${showTimerBanner ? 1 : 0}|${isSpinning ? 1 : 0}|${spotlightWinner?.id || ''}`;
 
   const effectiveChecklistTierIdx =
     checklistFitState.key === checklistFitKey
@@ -1392,9 +1404,141 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                   <span>Copy Checklist</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowAssignmentDocModal(true)}
+                title={
+                  parsedDoc
+                    ? 'Edit or remove attached Google Doc preview'
+                    : 'Attach a Google Doc assignment preview beside the checklist'
+                }
+                className={`px-3.5 py-2.5 sm:py-3 font-black text-sm sm:text-base rounded-2xl border flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                  parsedDoc
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/45'
+                    : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-yellow-300 border-neutral-700 hover:border-yellow-400/40'
+                }`}
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>{parsedDoc ? 'Doc' : '+ Doc'}</span>
+              </button>
             </form>
 
-            {checklistItems.length === 0 ? (
+            {parsedDoc ? (
+              <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 md:grid-rows-[minmax(0,1fr)] gap-3 items-stretch">
+                <div className="min-w-0 min-h-0 flex flex-col">
+                  {checklistItems.length === 0 ? (
+                    <div className="flex-1 min-h-0 bg-neutral-950 border border-neutral-800 rounded-3xl flex items-center justify-center p-6 text-center">
+                      <div className="space-y-2">
+                        <p className="text-xl sm:text-2xl font-black text-neutral-300">
+                          No checklist items yet for {activeSection?.name || 'this period'}
+                        </p>
+                        <p className="text-sm sm:text-base text-neutral-500">
+                          Add an item above or in the Checklist tab to display today&apos;s plan here.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      ref={checklistScrollRef}
+                      className={`flex-1 min-h-0 max-h-[52vh] lg:max-h-none overflow-x-hidden pr-1 ${
+                        effectiveChecklistTierIdx >= activeChecklistTiers.length - 1
+                          ? 'overflow-y-auto'
+                          : 'overflow-y-hidden'
+                      } ${checklistTier.listLayoutClass}`}
+                    >
+                      {checklistItems.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => onToggleChecklistItem(item)}
+                          className={`w-full text-left rounded-2xl border-2 transition-colors flex items-center cursor-pointer ${
+                            checklistTier.cols > 1 ? 'h-full' : 'shrink-0'
+                          } ${checklistTier.itemGapClass} ${checklistTier.padClass} ${
+                            item.completed
+                              ? 'bg-emerald-950/20 border-emerald-500/45'
+                              : 'bg-neutral-950 hover:bg-neutral-900 border-yellow-400/50 hover:border-yellow-400'
+                          }`}
+                        >
+                          <span
+                            className={`shrink-0 ${
+                              item.completed ? 'text-emerald-400' : 'text-yellow-400'
+                            }`}
+                          >
+                            {item.completed ? (
+                              <CheckSquare className={checklistTier.iconClass} />
+                            ) : (
+                              <Square className={checklistTier.iconClass} />
+                            )}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={`rounded-full shrink-0 ${checklistTier.dotClass} ${
+                              item.completed ? 'bg-emerald-400' : 'bg-yellow-400'
+                            }`}
+                          />
+                          <span
+                            className={`min-w-0 flex-1 font-black break-words [overflow-wrap:anywhere] ${checklistTier.textClass} ${
+                              item.completed ? 'line-through text-neutral-500' : 'text-white'
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <section className="min-w-0 min-h-[300px] md:min-h-0 bg-neutral-950 border-2 border-yellow-400/45 rounded-3xl overflow-hidden flex flex-col shadow-xl">
+                  <div className="px-3.5 py-2 border-b border-neutral-800 bg-black/75 flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-yellow-400 shrink-0" />
+                      <span className="text-xs sm:text-sm font-black text-yellow-300 truncate">
+                        {parsedDoc.docTypeLabel} Preview
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <a
+                        href={parsedDoc.openUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open document in new tab"
+                        className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-yellow-300 font-bold text-xs rounded-lg border border-neutral-700 inline-flex items-center gap-1 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignmentDocModal(true)}
+                        title="Change attached Google Doc"
+                        className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-yellow-300 font-bold text-xs rounded-lg border border-neutral-700 cursor-pointer transition-colors"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onSaveAssignmentDocUrl('')}
+                        title="Remove document preview"
+                        className="p-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-700 cursor-pointer transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex-1 min-h-0 bg-white relative">
+                    <iframe
+                      key={parsedDoc.previewUrl}
+                      src={parsedDoc.previewUrl}
+                      title={`${parsedDoc.docTypeLabel} assignment preview`}
+                      className="w-full h-full border-0"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                </section>
+              </div>
+            ) : checklistItems.length === 0 ? (
               <div className="flex-1 bg-neutral-950 border border-neutral-800 rounded-3xl flex items-center justify-center p-8 text-center">
                 <div className="space-y-2">
                   <p className="text-2xl sm:text-3xl font-black text-neutral-300">
@@ -2272,6 +2416,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
         initialIntent="pull"
         onLoadSectionChecklist={onLoadSectionChecklist}
         onCopyItems={onCopyChecklistBetweenSections}
+      />
+
+      <AssignmentDocModal
+        isOpen={showAssignmentDocModal}
+        onClose={() => setShowAssignmentDocModal(false)}
+        sectionName={activeSection?.name || 'this period'}
+        currentUrl={savedDocUrl}
+        onSaveUrl={onSaveAssignmentDocUrl}
       />
     </div>
   );

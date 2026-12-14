@@ -26,6 +26,7 @@ import {
 } from '../types';
 import { cleanSingleChecklistLine } from '../utils/checklistFormat';
 import { getQuarterPassStats, getQuarterUsedField, sanitizeFirestoreId } from '../utils/formatting';
+import { parseGoogleDocLink } from '../utils/googleDocs';
 
 const classroomDocRef = () => doc(db, 'classrooms', CLASSROOM_ID);
 const sectionsColRef = () => collection(db, 'classrooms', CLASSROOM_ID, 'sections');
@@ -250,6 +251,29 @@ export async function updateSectionICanStatement(
   try {
     await updateDoc(sectionDocRef(sectionId), {
       iCanStatement: cleaned,
+      updatedAt: serverTimestamp(),
+      updatedByEmail: email,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateSectionAssignmentDocUrl(
+  sectionId: string,
+  assignmentDocUrl: string,
+  email: string,
+): Promise<void> {
+  const path = `classrooms/${CLASSROOM_ID}/sections/${sectionId}`;
+  const trimmed = assignmentDocUrl.trim();
+  const parsed = trimmed ? parseGoogleDocLink(trimmed) : null;
+  if (trimmed && !parsed) {
+    throw new Error('Please paste a valid Google Docs, Slides, Sheets, or Drive link.');
+  }
+  const normalizedUrl = parsed ? parsed.canonicalUrl.slice(0, 500) : '';
+  try {
+    await updateDoc(sectionDocRef(sectionId), {
+      assignmentDocUrl: normalizedUrl,
       updatedAt: serverTimestamp(),
       updatedByEmail: email,
     });

@@ -54,6 +54,7 @@ export interface ClassSection {
   order: number;
   generatedGroups: GroupItem[];
   iCanStatement?: string;
+  assignmentDocUrl?: string;
   updatedByEmail: string;
 }
 

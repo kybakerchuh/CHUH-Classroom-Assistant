@@ -172,4 +172,18 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedOutcome: 'PERMISSION_DENIED',
     enforcedByRule: 'isValidSection() enforces iCanStatement.size() <= 600',
   },
+  {
+    id: 15,
+    name: 'Section Assignment Doc URL Injection',
+    targetPath: '/classrooms/chuh-tigers/sections/sec_p2',
+    operation: 'update',
+    auth: { uid: 'u_baker', email: 'ky_baker@chuh.org', email_verified: true },
+    payload: {
+      assignmentDocUrl: 'https://evil.example.com/phish',
+      updatedByEmail: 'ky_baker@chuh.org',
+    },
+    expectedOutcome: 'PERMISSION_DENIED',
+    enforcedByRule:
+      'isValidSection() restricts assignmentDocUrl to empty or https://docs.google.com/... / https://drive.google.com/... (<= 500 chars)',
+  },
 ];

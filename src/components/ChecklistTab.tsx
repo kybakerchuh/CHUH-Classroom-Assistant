@@ -6,6 +6,8 @@ import {
   CheckSquare,
   Copy,
   Edit3,
+  ExternalLink,
+  FileText,
   MonitorPlay,
   Plus,
   RotateCcw,
@@ -18,6 +20,8 @@ import {
 } from 'lucide-react';
 import { ChecklistItem, ClassSection } from '../types';
 import { cleanSingleChecklistLine, parseAndCleanChecklistInput } from '../utils/checklistFormat';
+import { parseGoogleDocLink } from '../utils/googleDocs';
+import { AssignmentDocModal } from './AssignmentDocModal';
 import { CopyChecklistModal } from './CopyChecklistModal';
 
 interface ChecklistTabProps {
@@ -33,6 +37,7 @@ interface ChecklistTabProps {
   onClearCompleted: () => Promise<void> | void;
   onClearAll: () => Promise<void> | void;
   onSaveICanStatement: (nextStatement: string) => Promise<void> | void;
+  onSaveAssignmentDocUrl: (nextUrl: string) => Promise<void> | void;
   onLoadSectionChecklist: (sectionId: string) => Promise<ChecklistItem[]>;
   onCopyChecklistBetweenSections: (
     sourceSectionId: string,
@@ -56,6 +61,7 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   onClearCompleted,
   onClearAll,
   onSaveICanStatement,
+  onSaveAssignmentDocUrl,
   onLoadSectionChecklist,
   onCopyChecklistBetweenSections,
   onOpenProjector,
@@ -72,6 +78,13 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
   const [editingText, setEditingText] = useState('');
 
   const [copyModalIntent, setCopyModalIntent] = useState<'pull' | 'push' | null>(null);
+  const [showDocModal, setShowDocModal] = useState(false);
+
+  const savedDocUrl = (section?.assignmentDocUrl || '').trim();
+  const parsedDoc = useMemo(
+    () => (savedDocUrl ? parseGoogleDocLink(savedDocUrl) : null),
+    [savedDocUrl],
+  );
 
   useEffect(() => {
     if (!isEditingICanRef.current) {
@@ -263,6 +276,19 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={() => setShowDocModal(true)}
+              className={`px-3.5 py-2 font-extrabold text-xs sm:text-sm rounded-xl border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                parsedDoc
+                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/40'
+                  : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-yellow-300 border-neutral-700'
+              }`}
+            >
+              <FileText className="w-4 h-4" />
+              <span>{parsedDoc ? 'Doc Attached' : 'Attach Doc'}</span>
+            </button>
+
             {completedCount > 0 && (
               <>
                 <button
@@ -397,9 +423,17 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
         )}
       </section>
 
-      {/* Active Checklist Items */}
+      {/* Active Checklist Items (side-by-side with Doc Preview when attached) */}
       <section className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-xl">
-        {items.length === 0 ? (
+        <div
+          className={
+            parsedDoc
+              ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch'
+              : ''
+          }
+        >
+          <div className="min-w-0">
+            {items.length === 0 ? (
           <div className="bg-black border border-dashed border-neutral-800 rounded-2xl py-12 px-6 text-center space-y-2">
             <p className="text-lg font-black text-neutral-200">
               No checklist items yet for {section?.name || 'this class'}
@@ -541,6 +575,57 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
             })}
           </ul>
         )}
+          </div>
+
+          {parsedDoc && (
+            <div className="min-h-[440px] lg:min-h-[520px] bg-black border-2 border-yellow-400/40 rounded-2xl overflow-hidden flex flex-col">
+              <div className="px-3.5 py-2.5 border-b border-neutral-800 bg-neutral-950 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-yellow-400 shrink-0" />
+                  <span className="text-xs sm:text-sm font-black text-yellow-300 truncate">
+                    {parsedDoc.docTypeLabel} Preview
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={parsedDoc.openUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-yellow-300 font-bold text-xs rounded-lg border border-neutral-700 inline-flex items-center gap-1 transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowDocModal(true)}
+                    className="px-2.5 py-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-yellow-300 font-bold text-xs rounded-lg border border-neutral-700 cursor-pointer transition-colors"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSaveAssignmentDocUrl('')}
+                    title="Remove assignment preview"
+                    className="p-1 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-lg border border-neutral-700 cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 min-h-0 bg-white">
+                <iframe
+                  key={parsedDoc.previewUrl}
+                  src={parsedDoc.previewUrl}
+                  title={`${parsedDoc.docTypeLabel} assignment preview`}
+                  className="w-full h-full border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Unified Copy Checklist Modal */}
@@ -553,6 +638,14 @@ export const ChecklistTab: React.FC<ChecklistTabProps> = ({
         initialIntent={copyModalIntent ?? 'pull'}
         onLoadSectionChecklist={onLoadSectionChecklist}
         onCopyItems={onCopyChecklistBetweenSections}
+      />
+
+      <AssignmentDocModal
+        isOpen={showDocModal}
+        onClose={() => setShowDocModal(false)}
+        sectionName={section?.name || 'this class'}
+        currentUrl={savedDocUrl}
+        onSaveUrl={onSaveAssignmentDocUrl}
       />
     </div>
   );
