@@ -36,6 +36,7 @@ import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
 import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
 import { parseGoogleDocLink } from '../utils/googleDocs';
 import { AssignmentDocModal } from './AssignmentDocModal';
+import { AutoFitOutStudentCard } from './AutoFitOutStudentCard';
 import { CopyChecklistModal } from './CopyChecklistModal';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
 import { PassTrafficLightProjectorCard } from './PassTrafficLight';
@@ -1070,34 +1071,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     const elapsedMs = s.outAtMs ? Math.max(0, nowMs - s.outAtMs) : 0;
                     const isOverFiveMin = elapsedMs >= 5 * 60 * 1000;
                     return (
-                      <div
+                      <AutoFitOutStudentCard
                         key={s.id}
-                        className={`bg-black border-2 rounded-2xl px-5 py-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 ${
-                          isOverFiveMin ? 'border-rose-500' : 'border-yellow-400/70'
-                        }`}
-                      >
-                        <span className="text-3xl sm:text-4xl lg:text-5xl font-black text-white truncate">
-                          {s.name}
-                        </span>
-                        <div className="flex items-center gap-3 shrink-0 ml-auto">
-                          <span
-                            className={`px-4 py-1.5 rounded-2xl font-mono tabular-nums font-black text-3xl sm:text-4xl ${
-                              isOverFiveMin
-                                ? 'bg-rose-500/20 text-rose-300'
-                                : 'bg-yellow-400/15 text-yellow-300'
-                            }`}
-                          >
-                            {formatElapsedDuration(elapsedMs)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onMarkReturned(s)}
-                            className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-base sm:text-lg rounded-2xl shadow-lg transition-all whitespace-nowrap"
-                          >
-                            Returned
-                          </button>
-                        </div>
-                      </div>
+                        student={s}
+                        elapsedMs={elapsedMs}
+                        isOverFiveMin={isOverFiveMin}
+                        variant="large"
+                        onMarkReturned={onMarkReturned}
+                      />
                     );
                   })}
                 </div>
@@ -1653,34 +1634,14 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
                     const elapsedMs = s.outAtMs ? Math.max(0, nowMs - s.outAtMs) : 0;
                     const isOverFiveMin = elapsedMs >= 5 * 60 * 1000;
                     return (
-                      <div
+                      <AutoFitOutStudentCard
                         key={s.id}
-                        className={`bg-black border-2 rounded-2xl px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 ${
-                          isOverFiveMin ? 'border-rose-500' : 'border-yellow-400/70'
-                        }`}
-                      >
-                        <span className="text-xl sm:text-2xl xl:text-3xl font-black text-white truncate min-w-0">
-                          {s.name}
-                        </span>
-                        <div className="flex items-center gap-2 shrink-0 ml-auto">
-                          <span
-                            className={`px-3 py-1 rounded-xl font-mono tabular-nums font-black text-xl sm:text-2xl ${
-                              isOverFiveMin
-                                ? 'bg-rose-500/20 text-rose-300'
-                                : 'bg-yellow-400/15 text-yellow-300'
-                            }`}
-                          >
-                            {formatElapsedDuration(elapsedMs)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onMarkReturned(s)}
-                            className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs sm:text-sm rounded-xl shadow-md transition-all whitespace-nowrap cursor-pointer"
-                          >
-                            Returned
-                          </button>
-                        </div>
-                      </div>
+                        student={s}
+                        elapsedMs={elapsedMs}
+                        isOverFiveMin={isOverFiveMin}
+                        variant="compact"
+                        onMarkReturned={onMarkReturned}
+                      />
                     );
                   })}
                 </div>
