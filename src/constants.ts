@@ -489,63 +489,36 @@ export function extractMyInstantsSlug(source: string): string | null {
   return m && m[1] ? m[1].toLowerCase() : null;
 }
 
-const LABEL_ALIAS_MAP: Record<string, string> = {
-  heneedssomemilk: 'milk',
-  tucogetout: 'getout',
-  vineboom: 'boom',
-  theundertakerbell: 'bell',
-  undertakerbell: 'bell',
-  undertakersbell: 'bell',
-  huhcat: 'huh',
-  husshusshuss: 'huss',
-  yourenotthatguypal: 'notthatguy',
-  yourenotthatguy: 'notthatguy',
-  kaicenatsuspense: 'suspense',
-  jeopardythemesong: 'jeopardy',
-  jeopardytheme: 'jeopardy',
-  owenwilsonwow: 'wow',
-  owenwilsonwow10: 'wow',
-  spongestanknoise: 'stank',
-  spongestank: 'stank',
-  spongebobonehourlater: 'onehourlater',
-  anotheronedjkhaled: 'anotherone',
-  whatlittlejon: 'what',
-  whatliljon: 'what',
-};
-
-function normalizeSoundLabelKey(label: string): string {
-  const cleaned = label
-    .toLowerCase()
-    .replace(/\b(sound|effect|meme|button)\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
-  return LABEL_ALIAS_MAP[cleaned] || cleaned;
-}
-
 export function deduplicateAndSortSoundButtons(
   visibleFavorites: SoundButton[],
   customButtons: SoundButton[],
 ): SoundButton[] {
   const result: SoundButton[] = [...visibleFavorites];
-  const seenSources = new Set<string>(visibleFavorites.map((b) => b.source.toLowerCase()));
-  const seenLabels = new Set<string>(
-    FAVORITE_MYINSTANTS_BUTTONS.map((b) => normalizeSoundLabelKey(b.label)),
-  );
+  const visibleFavoriteIds = new Set<string>(visibleFavorites.map((b) => b.id));
+  const seenIds = new Set<string>(visibleFavorites.map((b) => b.id));
+  const getDedupKey = (b: SoundButton) => {
+    const src = b.source.trim().toLowerCase();
+    return b.kind === 'builtin' || b.kind === 'local_file'
+      ? `${b.kind}::${src}::${b.label.trim().toLowerCase()}`
+      : `${b.kind}::${src}`;
+  };
+  const seenKeys = new Set<string>(visibleFavorites.map(getDedupKey));
 
   for (const btn of customButtons) {
+    if (seenIds.has(btn.id)) {
+      continue;
+    }
     const slug = extractMyInstantsSlug(btn.source);
-    if (slug && FAVORITE_MYINSTANTS_SLUGS[slug]) {
+    const matchingFavId = slug ? FAVORITE_MYINSTANTS_SLUGS[slug] : undefined;
+    if (matchingFavId && visibleFavoriteIds.has(matchingFavId)) {
       continue;
     }
-    const normSource = btn.source.toLowerCase();
-    const normLabel = normalizeSoundLabelKey(btn.label);
-    if (seenSources.has(normSource)) {
+    const key = getDedupKey(btn);
+    if (seenKeys.has(key)) {
       continue;
     }
-    if (normLabel && seenLabels.has(normLabel)) {
-      continue;
-    }
-    seenSources.add(normSource);
-    if (normLabel) seenLabels.add(normLabel);
+    seenIds.add(btn.id);
+    seenKeys.add(key);
     result.push(btn);
   }
 

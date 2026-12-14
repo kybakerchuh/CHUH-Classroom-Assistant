@@ -89,6 +89,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
   const [emojiManuallyChosen, setEmojiManuallyChosen] = useState(false);
   const [colorKey, setColorKey] = useState<ColorKey>('yellow');
   const [saving, setSaving] = useState(false);
+  const [addingPresetKeys, setAddingPresetKeys] = useState<string[]>([]);
   const [iframeResetEpoch, setIframeResetEpoch] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -169,6 +170,17 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           parsed.kind === 'myinstants' && slug
             ? await resolveMyInstantsDirectMp3(slug)
             : null;
+        const targetKind = resolvedMp3 ? 'audio_url' : parsed.kind;
+        const targetSource = resolvedMp3 || parsed.source;
+        const normTargetSource = targetSource.trim().toLowerCase();
+        const existingMatch = allButtons.find(
+          (b) => b.kind === targetKind && b.source.trim().toLowerCase() === normTargetSource,
+        );
+        if (existingMatch) {
+          onToast(`"${existingMatch.label}" is already on your Soundboard!`);
+          setShowAddModal(false);
+          return;
+        }
         const finalLabel = label.trim() || parsed.suggestedLabel;
         const resolvedEmoji =
           emoji === '🔊' ? suggestEmojiForSoundLabel(finalLabel) : emoji;
@@ -176,8 +188,8 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           label: finalLabel,
           emoji: resolvedEmoji,
           colorKey,
-          kind: resolvedMp3 ? 'audio_url' : parsed.kind,
-          source: resolvedMp3 || parsed.source,
+          kind: targetKind,
+          source: targetSource,
         });
         setShowAddModal(false);
         return;
@@ -217,21 +229,31 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
         });
         setShowAddModal(false);
       }
+    } catch {
+      onToast('Could not save that sound. Please check your connection and try again.', 'error');
     } finally {
       setSaving(false);
     }
   };
 
   const handleQuickAddPreset = async (presetKey: BuiltinSoundPreset) => {
+    if (existingBuiltinKeys.has(presetKey) || addingPresetKeys.includes(presetKey)) return;
     const preset = SOUND_PRESETS.find((p) => p.key === presetKey);
     if (!preset) return;
-    await onAddCloudButton({
-      label: preset.label,
-      emoji: preset.emoji,
-      colorKey: preset.colorKey,
-      kind: 'builtin',
-      source: preset.key,
-    });
+    setAddingPresetKeys((prev) => [...prev, presetKey]);
+    try {
+      await onAddCloudButton({
+        label: preset.label,
+        emoji: preset.emoji,
+        colorKey: preset.colorKey,
+        kind: 'builtin',
+        source: preset.key,
+      });
+    } catch {
+      onToast(`Could not add "${preset.label}". Please try again.`, 'error');
+    } finally {
+      setAddingPresetKeys((prev) => prev.filter((k) => k !== presetKey));
+    }
   };
 
   const handleRemoveButton = (btn: SoundButton) => {
@@ -333,6 +355,7 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {SOUND_PRESETS.map((preset) => {
               const alreadyAdded = existingBuiltinKeys.has(preset.key);
+              const isAdding = addingPresetKeys.includes(preset.key);
               const color = COLOR_DEFINITIONS[preset.colorKey];
               return (
                 <div
@@ -358,12 +381,12 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
 
                   <button
                     type="button"
-                    disabled={alreadyAdded}
+                    disabled={alreadyAdded || isAdding}
                     onClick={() => void handleQuickAddPreset(preset.key)}
                     className={`px-3 py-2 rounded-lg font-black text-xs shrink-0 flex items-center gap-1 transition-colors ${
                       alreadyAdded
                         ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 cursor-default'
-                        : 'bg-yellow-400 hover:bg-yellow-300 text-black'
+                        : 'bg-yellow-400 hover:bg-yellow-300 disabled:opacity-60 text-black'
                     }`}
                   >
                     {alreadyAdded ? (
@@ -371,6 +394,8 @@ export const SoundboardTab: React.FC<SoundboardTabProps> = ({
                         <Check className="w-3.5 h-3.5" />
                         <span>Added</span>
                       </>
+                    ) : isAdding ? (
+                      <span>Adding...</span>
                     ) : (
                       <>
                         <Plus className="w-3.5 h-3.5" />

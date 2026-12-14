@@ -314,7 +314,7 @@ export default function App() {
     const soundButtonsQuery = query(
       collection(db, 'classrooms', CLASSROOM_ID, 'soundButtons'),
       orderBy('order', 'asc'),
-      limit(30),
+      limit(500),
     );
     const unsubSoundButtons = onSnapshot(
       soundButtonsQuery,
@@ -1813,8 +1813,12 @@ export default function App() {
               cloudButtons={upgradedCloudSoundButtons}
               localButtons={localSoundButtons}
               onAddCloudButton={async (input) => {
+                const maxOrder = cloudSoundButtons.reduce(
+                  (max, btn) => Math.max(max, Number.isFinite(btn.order) ? btn.order : 0),
+                  -1,
+                );
                 const created = await addSoundButton(
-                  { ...input, order: cloudSoundButtons.length + localSoundButtons.length },
+                  { ...input, order: Math.min(500, maxOrder + 1) },
                   teacherEmail,
                 );
                 showToast(`Added "${created.label}" to Soundboard!`);
@@ -1824,9 +1828,13 @@ export default function App() {
                 showToast('Removed button from Soundboard');
               }}
               onAddLocalClip={async (input) => {
+                const maxOrder = localSoundButtons.reduce(
+                  (max, btn) => Math.max(max, Number.isFinite(btn.order) ? btn.order : 0),
+                  -1,
+                );
                 const saved = await saveLocalSoundClip({
                   ...input,
-                  order: cloudSoundButtons.length + localSoundButtons.length,
+                  order: maxOrder + 1,
                 });
                 setLocalSoundButtons((prev) => [...prev, saved]);
                 showToast(`Saved "${saved.label}" clip to Soundboard!`);
