@@ -33,10 +33,11 @@ import {
 } from '../types';
 import { subscribeStopAllSounds } from '../utils/audio';
 import { parseAndCleanChecklistInput } from '../utils/checklistFormat';
-import { formatElapsedDuration, getQuarterPassStats } from '../utils/formatting';
+import { getQuarterPassStats } from '../utils/formatting';
 import { parseGoogleDocLink } from '../utils/googleDocs';
 import { AssignmentDocModal } from './AssignmentDocModal';
 import { AutoFitOutStudentCard } from './AutoFitOutStudentCard';
+import { AutoFitQueuedStudentCard } from './AutoFitQueuedStudentCard';
 import { CopyChecklistModal } from './CopyChecklistModal';
 import { LiveRestroomBanner } from './LiveRestroomBanner';
 import { PassTrafficLightProjectorCard } from './PassTrafficLight';
@@ -1110,65 +1111,19 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               ) : (
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
                   {queuedStudents.map((s, idx) => {
-                    const isNext = idx === 0;
                     const waitMs = s.queuedAtMs ? Math.max(0, nowMs - s.queuedAtMs) : 0;
                     const qStats = getQuarterPassStats(s, config.activeQuarter);
                     return (
-                      <div
+                      <AutoFitQueuedStudentCard
                         key={s.id}
-                        className={`bg-black border-2 rounded-2xl px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
-                          isNext
-                            ? 'border-yellow-400 shadow-lg shadow-yellow-400/15'
-                            : 'border-neutral-800'
-                        }`}
-                      >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <span
-                            className={`px-3.5 py-1.5 rounded-xl font-mono tabular-nums font-black text-lg sm:text-xl shrink-0 ${
-                              isNext
-                                ? 'bg-yellow-400 text-black'
-                                : 'bg-neutral-900 text-neutral-300 border border-neutral-700'
-                            }`}
-                          >
-                            {isNext ? '#1 NEXT' : `#${idx + 1}`}
-                          </span>
-                          <span
-                            className={`font-black truncate ${
-                              isNext
-                                ? 'text-2xl sm:text-4xl text-white'
-                                : 'text-xl sm:text-3xl text-neutral-100'
-                            }`}
-                          >
-                            {s.name}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 shrink-0 ml-auto">
-                          <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-neutral-400">
-                            {formatElapsedDuration(waitMs)}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={qStats.remaining === 0}
-                            onClick={() => onUsePass(s)}
-                            className={`px-4 py-2 font-black text-sm sm:text-base rounded-xl transition-all whitespace-nowrap ${
-                              qStats.remaining === 0
-                                ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
-                                : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md'
-                            }`}
-                          >
-                            {qStats.remaining === 0 ? '0 Left' : 'Send Out'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onToggleQueue(s)}
-                            title="Remove from line"
-                            className="p-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-xl border border-neutral-800 transition-colors"
-                          >
-                            <X className="w-5 h-5" />
-                          </button>
-                        </div>
-                      </div>
+                        student={s}
+                        index={idx}
+                        waitMs={waitMs}
+                        remainingPasses={qStats.remaining}
+                        variant="large"
+                        onUsePass={onUsePass}
+                        onToggleQueue={onToggleQueue}
+                      />
                     );
                   })}
                 </div>
@@ -1673,65 +1628,19 @@ export const ProjectorOverlay: React.FC<ProjectorOverlayProps> = ({
               ) : (
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
                   {queuedStudents.map((s, idx) => {
-                    const isNext = idx === 0;
                     const waitMs = s.queuedAtMs ? Math.max(0, nowMs - s.queuedAtMs) : 0;
                     const qStats = getQuarterPassStats(s, config.activeQuarter);
                     return (
-                      <div
+                      <AutoFitQueuedStudentCard
                         key={s.id}
-                        className={`bg-black border-2 rounded-2xl px-3.5 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 ${
-                          isNext
-                            ? 'border-yellow-400 shadow-lg shadow-yellow-400/15'
-                            : 'border-neutral-800'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={`px-2.5 py-1 rounded-xl font-mono tabular-nums font-black text-xs sm:text-sm shrink-0 ${
-                              isNext
-                                ? 'bg-yellow-400 text-black'
-                                : 'bg-neutral-900 text-neutral-300 border border-neutral-700'
-                            }`}
-                          >
-                            {isNext ? '#1 NEXT' : `#${idx + 1}`}
-                          </span>
-                          <span
-                            className={`font-black truncate ${
-                              isNext
-                                ? 'text-xl sm:text-2xl text-white'
-                                : 'text-lg sm:text-xl text-neutral-100'
-                            }`}
-                          >
-                            {s.name}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-                          <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-neutral-400 mr-0.5">
-                            {formatElapsedDuration(waitMs)}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={qStats.remaining === 0}
-                            onClick={() => onUsePass(s)}
-                            className={`px-3 py-1.5 font-black text-xs sm:text-sm rounded-xl transition-all whitespace-nowrap ${
-                              qStats.remaining === 0
-                                ? 'bg-neutral-900 text-neutral-500 cursor-not-allowed'
-                                : 'bg-yellow-400 hover:bg-yellow-300 text-black shadow-md cursor-pointer'
-                            }`}
-                          >
-                            {qStats.remaining === 0 ? '0 Left' : 'Send Out'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onToggleQueue(s)}
-                            title="Remove from line"
-                            className="p-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-rose-400 rounded-xl border border-neutral-800 transition-colors cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
+                        student={s}
+                        index={idx}
+                        waitMs={waitMs}
+                        remainingPasses={qStats.remaining}
+                        variant="compact"
+                        onUsePass={onUsePass}
+                        onToggleQueue={onToggleQueue}
+                      />
                     );
                   })}
                 </div>
